@@ -15,6 +15,46 @@ This is a hackathon prototype that runs locally. It is not deployed. Its only AI
 integration is **Sarvam Bulbul text to speech**; questions, translations and answer checking
 are written into the code.
 
+## Product Demonstration
+
+### Sarvam AI — Day 2 Checkpoint
+
+Experience how PRAYOGA transforms everyday situations into multilingual learning experiences
+using Sarvam AI.
+
+This demonstration showcases a cricket-based mathematics challenge narrated in Telugu using
+Sarvam's Bulbul v4 Flash Text-to-Speech model. Sarvam provides the voice; the question and
+its translation are written into the app.
+
+**[▶ Watch 15-second Demo](https://github.com/user-attachments/assets/88d0c726-50d9-4e68-8896-78a0231caf49)**
+
+https://github.com/user-attachments/assets/88d0c726-50d9-4e68-8896-78a0231caf49
+
+Also available as [a file in this repository](docs/demos/prayoga-demo-15s.mp4) and in the
+[Day 2 demo issue](https://github.com/pavansydney/Prayoga-AI/issues/1).
+
+*Recorded from the running app in an automated browser. The soundtrack is the MP3 that Sarvam
+returned during that take, added at the moment playback started. The orange circles mark
+taps.*
+
+| Item                | Detail                        |
+|---------------------|-------------------------------|
+| AI provider         | Sarvam AI                     |
+| Model               | `bulbul:v4-flash`             |
+| Capability          | Multilingual text to speech   |
+| Supported languages | English, Telugu and Hindi     |
+| Frontend            | Next.js                       |
+| Backend             | Python FastAPI                |
+
+```mermaid
+flowchart TD
+    A["Learning Challenge"] --> B["Next.js Frontend"]
+    B -->|question text| C["FastAPI Backend"]
+    C -->|API key added on the server| D["Sarvam Bulbul v4 Flash"]
+    D --> E["Generated MP3 Audio"]
+    E -->|returned through the backend| F["Student Audio Playback"]
+```
+
 ## What works
 
 * **Onboarding:** language, class, interests and goals with an optional warm-up, or a
