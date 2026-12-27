@@ -6,7 +6,7 @@ from hashlib import sha256
 from app.content.blueprints import SCENE_BY_ID
 from app.content.catalog import CONCEPT_BY_ID
 from app.content.concepts import SUBJECTS
-from app.content.schema import Challenge, Mission, Option
+from app.content.schema import Challenge, Concept, Mission, Option, same
 from app.models import ChallengeRound, GeneratedChallenge
 from app.schemas import (
     ChallengeOut,
@@ -18,12 +18,21 @@ from app.schemas import (
     ReasoningOut,
     SliderOut,
 )
-from app.services.challenges import format_values
+from app.services.challenges import OPEN, format_values
 from app.services.learning import is_stale
 
 
+def concept_for(concept_id: str) -> Concept:
+    if concept_id in CONCEPT_BY_ID:
+        return CONCEPT_BY_ID[concept_id]
+    name = same(concept_id.replace("-", " ").title())
+    return Concept(
+        id=concept_id, subject="mathematics", name=name, learning_objective=name, real_world=name, related=[]
+    )
+
+
 def concept_ref(concept_id: str, language: str) -> Named:
-    return Named(id=concept_id, name=CONCEPT_BY_ID[concept_id].name.get(language))
+    return Named(id=concept_id, name=concept_for(concept_id).name.get(language))
 
 
 def subject_ref(subject: str, language: str) -> Named:
@@ -46,9 +55,20 @@ def challenge_view(
     reasons: list[str] | None = None,
     generated: GeneratedChallenge | None = None,
 ) -> ChallengeOut:
-    concept = CONCEPT_BY_ID[challenge.concept_id]
+    concept = concept_for(challenge.concept_id)
     source, context_key, givens = "curated", None, []
-    if generated is not None:
+    topic = concept_ref(concept.id, language)
+    setting = None
+    if generated is not None and generated.scene_id == OPEN:
+        source = "ai"
+        wording = generated.narratives[language]
+        topic = Named(id=concept.id, name=wording["topic"])
+        context_key, setting = generated.context_key, wording["setting"]
+        givens = [
+            Given(key=str(i), label=label, value=f"{value:.15g}")
+            for i, (label, value) in enumerate(zip(wording["labels"], generated.params["values"], strict=True))
+        ]
+    elif generated is not None:
         scene = SCENE_BY_ID[generated.scene_id]
         source = "ai" if language in generated.narratives else "template"
         context_key = generated.context_key
@@ -67,7 +87,8 @@ def challenge_view(
     hints_used = record.hints_used if record else 0
     return ChallengeOut(
         id=challenge.id,
-        concept=concept_ref(concept.id, language),
+        concept=topic,
+        setting=setting,
         subject=subject_ref(concept.subject, language),
         context_type=challenge.context_type,
         answer_type=challenge.answer_type,
@@ -113,7 +134,7 @@ def reasoning_view(challenge: Challenge, language: str) -> ReasoningOut:
 def answer_text(challenge: Challenge, language: str) -> str:
     if challenge.answer_type in ("mcq", "prediction"):
         return next(o.text.get(language) for o in challenge.options if o.id == challenge.correct_option)
-    value = f"{challenge.calculation.value():g}"
+    value = f"{challenge.calculation.value():.15g}"
     if challenge.unit == "₹":
         return f"₹{value}"
     return f"{value} {challenge.unit}" if challenge.unit else value

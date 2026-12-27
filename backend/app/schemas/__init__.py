@@ -63,6 +63,7 @@ class Given(BaseModel):
 
 
 class ChallengeOut(BaseModel):
+    setting: str | None = None
     id: str
     concept: Named
     subject: Named

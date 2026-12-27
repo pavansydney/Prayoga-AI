@@ -13,41 +13,17 @@ import { useI18n } from "@/hooks/use-i18n";
 import { api } from "@/services/api";
 import type { StudioChallenge } from "@/types/api";
 
-const EXAMPLES = ["studio.example.cricket", "studio.example.pizza", "studio.example.shopping"] as const;
 
 /** Ask PRAYOGA: say what you want to learn and get a challenge built around it. */
-export function AskStudio() {
+export function AskStudio({ initial = "" }: { initial?: string }) {
   const { t, language } = useI18n();
   const status = useQuery({ queryKey: ["ai-status"], queryFn: api.aiStatus });
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initial);
   const [heard, setHeard] = useState("");
-  const [clarify, setClarify] = useState(false);
-  const [step, setStep] = useState<"studio.understanding" | "studio.creating">("studio.understanding");
   const [current, setCurrent] = useState<StudioChallenge | null>(null);
 
   const request = useMutation({
-    // Empty text means "surprise me": skip intent detection.
-    mutationFn: async (wanted: string | null) => {
-      setClarify(false);
-      if (wanted === null) {
-        setStep("studio.creating");
-        return api.generate({ concept: "unit-rates", context: "school", language });
-      }
-      let concept: string | null = null;
-      let context: string | null = null;
-      if (wanted) {
-        setStep("studio.understanding");
-        const understood = await api.ask(wanted);
-        if (!understood.concept && !understood.context) {
-          setClarify(true);
-          return null;
-        }
-        concept = understood.concept;
-        context = understood.context === "unspecified" ? null : understood.context;
-      }
-      setStep("studio.creating");
-      return api.generate({ concept, context, language });
-    },
+    mutationFn: (wanted: string) => api.generate({ request: wanted || undefined, language }),
     onSuccess: setCurrent,
   });
 
@@ -99,19 +75,10 @@ export function AskStudio() {
       {request.isPending ? (
         <p role="status" className="flex items-center justify-center gap-2 py-6 text-lg font-semibold text-primary">
           <Loader2 className="size-5 animate-spin" aria-hidden="true" />
-          {t(step)}
+          {t("studio.creating")}
         </p>
       ) : (
         <>
-          <button
-            type="button"
-            onClick={() => request.mutate(null)}
-            className="mx-auto block w-full max-w-lg rounded-3xl bg-teal-900 p-5 text-left text-white shadow-sm transition hover:bg-teal-800 focus-visible:ring-4"
-          >
-            <span className="flex items-center gap-2 text-sm font-bold text-teal-100"><Sparkles className="size-4" />{t("studio.trail")}</span>
-            <span className="mt-2 block text-xl font-extrabold">{t("studio.trailTitle")} →</span>
-            <span className="mt-2 block text-sm leading-relaxed text-teal-50">{t("studio.trailBody")}</span>
-          </button>
           {voiceEnabled && (
             <VoiceInput
               large
@@ -119,8 +86,7 @@ export function AskStudio() {
               maxSeconds={maxSeconds}
               onTranscript={(result) => {
                 setHeard(result.transcript);
-                setText(result.transcript.slice(0, 300));
-
+                setText(result.transcript.slice(0, 500));
               }}
             />
           )}
@@ -136,7 +102,7 @@ export function AskStudio() {
           >
             <Input
               className="h-12 rounded-2xl"
-              maxLength={300}
+              maxLength={500}
               aria-label={t("studio.prompt")}
               placeholder={t("studio.prompt")}
               value={text}
@@ -146,14 +112,7 @@ export function AskStudio() {
               {t("studio.go")}
             </Button>
           </form>
-          <ul className="flex flex-wrap justify-center gap-2">
-            {EXAMPLES.map((key) => (
-              <li key={key}>
-                <Button variant="outline" className="h-10 rounded-full px-4" onClick={() => ask(t(key))}>
-                  {t(key)}
-                </Button>
-              </li>
-            ))}
+          <ul>
             <li>
               <Button variant="secondary" className="h-10 rounded-full px-4" onClick={() => ask("")}>
                 <Sparkles aria-hidden="true" />
@@ -165,7 +124,6 @@ export function AskStudio() {
       )}
 
       {heard && <p className="text-sm text-muted-foreground">{t("studio.heard", { text: heard })} {t("studio.review")}</p>}
-      {clarify && <p role="status" className="rounded-2xl bg-secondary p-4">{t("studio.error.off_topic")}</p>}
       {request.error && (
         <p role="alert" className="rounded-2xl bg-destructive/10 p-3 text-sm font-semibold text-destructive">
           {t(aiErrorKey(request.error))}

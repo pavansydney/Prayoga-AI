@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { ArrowRight, CheckCircle2, Lightbulb, Loader2 } from "lucide-react";
+import { ArrowRight, Bookmark, BookmarkCheck, CheckCircle2, Lightbulb, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -69,6 +69,13 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
     },
   });
   const transfer = useMutation({ mutationFn: () => api.transfer(id), onSuccess: onMove });
+  const save = useMutation({
+    mutationFn: () => api.setSaved(id, !challenge.saved),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["saved"] });
+      refresh();
+    },
+  });
 
   const solved = challenge.status === "solved" || result?.answer_correct === true;
   const gaveUp = !!revealed || challenge.status === "revealed";
@@ -76,9 +83,8 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
   const done = gaveUp || (solved && !explaining);
   const feedback = result && result.language === language ? result : null;
   const busy = evaluate.isPending || hint.isPending || reveal.isPending || transfer.isPending;
-  const error = evaluate.error ?? hint.error ?? reveal.error ?? transfer.error;
-  const completed = challenge.concept.id === "unit-rates" && journey.data?.steps.length === 5
-    && journey.data.steps.every((s) => s.status === "solved");
+  const error = evaluate.error ?? hint.error ?? reveal.error ?? transfer.error ?? save.error;
+  const completed = (journey.data?.steps.filter((s) => s.status === "solved").length ?? 0) >= 2;
   const explanationText = revealed?.explanation ?? feedback?.explanation;
 
   const submit = (input: { answer?: string; explanation?: string }) => {
@@ -93,11 +99,21 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap gap-2">
               <Badge variant="secondary">{challenge.concept.name}</Badge>
-              {challenge.context_key && <Badge variant="outline">{t(`studio.context.${challenge.context_key as "cricket"}`)}</Badge>}
+              {challenge.context_key && <Badge variant="outline">{challenge.setting ?? challenge.context_key.replaceAll("-", " ")}</Badge>}
               <Badge variant="outline">{t(`challenge.context.${challenge.context_type}`)}</Badge>
             </div>
             <h2 className="mt-2 text-xl font-extrabold sm:text-2xl">{challenge.title}</h2>
           </div>
+          <Button
+            variant="ghost"
+            size="icon-lg"
+            aria-label={t(challenge.saved ? "challenge.unsave" : "challenge.save")}
+            aria-pressed={challenge.saved}
+            disabled={save.isPending}
+            onClick={() => save.mutate()}
+          >
+            {challenge.saved ? <BookmarkCheck className="text-orange" aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
+          </Button>
         </div>
         <Givens challenge={challenge} />
         <p className="text-muted-foreground">{challenge.context}</p>
@@ -114,7 +130,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
           autoPlay={challenge.status === "new"}
         />
         {challenge.source !== "curated" && (
-          <p className="text-xs text-muted-foreground">{t(`studio.source.${challenge.source}`)}</p>
+          <p className="text-xs text-muted-foreground">{challenge.setting ? t("studio.generated") : t(`studio.source.${challenge.source}`)}</p>
         )}
       </article>
 
@@ -292,7 +308,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
           )}
           {completed && (
             <a className="block rounded-2xl bg-secondary p-4 font-bold text-teal-ink" href="/growth">
-              {t("studio.finish")} →
+              {t("growth.title")} →
             </a>
           )}
           <Button className="h-12 w-full rounded-full font-bold" disabled={transfer.isPending} onClick={() => transfer.mutate()}>

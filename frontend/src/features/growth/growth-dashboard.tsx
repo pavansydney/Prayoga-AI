@@ -215,7 +215,7 @@ function ConceptRow({ mastery, linked }: { mastery: Mastery; linked: boolean }) 
     <li className="space-y-1 py-3 first:pt-0 last:pb-0">
       <div className="flex items-center justify-between gap-2">
         {linked ? (
-          <Link href={`/discover?concept=${mastery.concept.id}`} className="font-bold text-primary">
+          <Link href={`/ask?concept=${mastery.concept.id}`} className="font-bold text-primary">
             {mastery.concept.name}
           </Link>
         ) : (

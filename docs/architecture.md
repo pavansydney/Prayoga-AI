@@ -43,10 +43,11 @@ profile. Concept mastery and recommendations are computed on read.
 receipt crop -> /discover/receipt -> Document AI -> learner verifies quantity and total
 question -> /challenges/{id}/translate -> Sarvam Translate -> compare with original
 speech -> /voice/transcribe -> Saaras -> learner reviews transcript
-text   -> /ask/understand   -> Sarvam 105B (concept, setting)
-       -> /challenges/generate
-            server: blueprint -> numbers -> answer (content/schema.py formulas)
-            Sarvam 105B: story -> engines/narrative checks -> blind quantity read-back
+text   -> /challenges/generate (full learner request)
+            Sarvam 105B authors topic, setting, story, quantities, question and expression
+            blind 105B review supplies a second expression
+            engines/verified_math checks exact agreement and input use
+            105B writes multilingual versions, engines/narrative checks digits and scripts
             stored in generated_challenges, built into the same Challenge model
        -> /voice/synthesize -> Bulbul
 answer -> /challenges/{id}/evaluate -> engines/evaluation decides correctness,

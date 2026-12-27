@@ -2,9 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.content.schema import Interest, Language, Subject
+from app.content.schema import Interest, Language
 from app.schemas import ChallengeOut
-from app.services.studio.intent import Concept, Context
 
 
 class AskInput(BaseModel):
@@ -25,13 +24,14 @@ class ReceiptLine(BaseModel):
 
 class GenerateInput(BaseModel):
     receipt: ReceiptLine | None = None
-    concept: Concept | None = None
-    context: Context | None = None
+    request: str | None = Field(default=None, min_length=2, max_length=500)
+    concept: str | None = Field(default=None, min_length=1, max_length=64)
+    context: str | None = Field(default=None, min_length=1, max_length=80)
     difficulty: Literal["easy", "medium", "hard"] | None = None
     language: Language | None = None
     grade: int | None = Field(default=None, ge=5, le=10)
     # Accepted for API compatibility; personalization uses the stored profile.
-    subject: Subject | None = None
+    subject: str | None = Field(default=None, max_length=80)
     interests: list[Interest] | None = Field(default=None, max_length=11)
 
 

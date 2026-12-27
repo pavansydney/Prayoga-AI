@@ -7,7 +7,6 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.content.blueprints import BLUEPRINTS, SCENE_BY_ID
 from app.content.catalog import CONCEPT_BY_ID
 from app.content.schema import Challenge
 from app.core.config import Settings
@@ -84,7 +83,7 @@ async def ask(
 ):
     with single_flight("ask", profile.id):
         result = await understand(_ai(llm, settings), _action(db, profile, settings), payload.text.strip())
-    return AskOut(concept=result.concept, context=result.context, source=result.source, ai_error=result.ai_error)
+    return AskOut(concept=result.concept, context=result.context, source="ai")
 
 
 async def _generate(
@@ -92,18 +91,16 @@ async def _generate(
     profile: StudentProfile,
     llm: SarvamLLMService | None,
     settings: Settings,
-    scene,
     language: str,
     difficulty: int | None,
-    receipt: dict | None = None,
+    **design,
 ) -> StudioChallengeOut:
     result = await generator.generate(
         db,
         profile,
-        scene,
         language=language,
         difficulty=difficulty,
-        receipt=receipt,
+        **design,
         llm=llm,
         action=_action(db, profile, settings),
     )
@@ -133,19 +130,13 @@ async def generate_challenge(
         amount = Decimal(str(payload.receipt.total)) * 100
         if amount % payload.receipt.count:
             raise AIError("receipt_line", "Use a line with an exact unit price in paise.", 422)
-        scene = SCENE_BY_ID["receipt-line"]
-    else:
-        scene = generator.choose_scene(db, profile, concept, context)
+        concept, context = "unit-rates", "shopping"
     with single_flight("generate", profile.id):
         return await _generate(
-            db,
-            profile,
-            _ai(llm, settings),
-            settings,
-            scene,
-            payload.language or profile.language,
+            db, profile, _ai(llm, settings), settings, payload.language or profile.language,
             DIFFICULTY.get(payload.difficulty) if payload.difficulty else None,
-            payload.receipt.model_dump() if payload.receipt else None,
+            request=payload.request, concept=concept, context=context, subject=payload.subject,
+            receipt=payload.receipt.model_dump() if payload.receipt else None,
         )
 
 
@@ -184,21 +175,22 @@ async def transfer(
     settings: Settings = Depends(get_ai_settings),
 ):
     challenge, row = _resolve(db, profile, challenge_id)
-    if challenge.concept_id not in {b.concept_id for b in BLUEPRINTS}:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no other situation for this idea yet.")
-    current = SCENE_BY_ID[row.scene_id].context if row else None
-    scene = generator.transfer_scene(db, profile, challenge.concept_id, current)
     with single_flight("generate", profile.id):
-        return await _generate(db, profile, _ai(llm, settings), settings, scene, profile.language, None)
+        return await _generate(
+            db, profile, _ai(llm, settings), settings, profile.language, None,
+            concept=challenge.concept_id, transfer=True, current=row.context_key if row else None,
+            request="Practise the same skill in a new real-world situation.",
+        )
 
 
 @router.get("/concepts/{concept_id}/journey", response_model=Journey)
 def concept_journey(
     concept_id: str, profile: StudentProfile = Depends(current_profile), db: Session = Depends(get_db)
 ):
-    if concept_id not in CONCEPT_BY_ID:
+    result = journey(db, profile, concept_id)
+    if concept_id not in CONCEPT_BY_ID and not result.steps:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Concept not found.")
-    return journey(db, profile, concept_id)
+    return result
 
 
 def _cache_key(*parts) -> str:
@@ -227,7 +219,7 @@ async def evaluate(
                 if len(numbers) != 1:
                     return _clarify(language, numbers)
                 value = numbers.pop()
-                submitted = f"{value:g}"
+                submitted = str(value)
             else:
                 submitted = answer
             record, result = learning.submit_attempt(db, profile.id, challenge, submitted, None, "studio")
@@ -260,7 +252,7 @@ async def evaluate(
                         challenge,
                         language,
                         profile.grade,
-                        f"{value:g}" if value is not None else None,
+                        str(value) if value is not None else None,
                         correct,
                         explanation,
                         misconception_feedback,

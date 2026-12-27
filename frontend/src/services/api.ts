@@ -110,7 +110,7 @@ export const api = {
     aiPost<StudioChallenge>("/challenges/generate", { receipt: { count, total }, language }),
   aiStatus: () => request<AIStatus>("/ai/status"),
   ask: (text: string) => aiPost<Understanding>("/ask/understand", { text }),
-  generate: (input: { concept: string | null; context: string | null; language: Language }) =>
+  generate: (input: { request?: string; concept?: string; context?: string; language: Language }) =>
     aiPost<StudioChallenge>("/challenges/generate", input),
   translate: (id: string, source: Language, target: string) =>
     aiPost<{ text: string; language: string }>(`/challenges/${encodeURIComponent(id)}/translate`, { source, target }),

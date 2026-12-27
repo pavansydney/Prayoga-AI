@@ -7,14 +7,17 @@ from sqlalchemy.orm import Session
 from app.content.blueprints import BLUEPRINT_BY_ID, SCENE_BY_ID
 from app.content.catalog import CHALLENGE_BY_ID
 from app.content.schema import LANGUAGES, Calculation, Challenge, Misconception, T, Text
+from app.engines.verified_math import compute, rounded
 from app.models import GeneratedChallenge
+
+OPEN = "open-arithmetic-v1"
 
 TRY_THIS = T("Try this: {e} = ?", "ఇలా ప్రయత్నించండి: {e} = ?", "ऐसे करके देखें: {e} = ?")
 LANGUAGE_KEYS = {"en-IN": "en", "te-IN": "te", "hi-IN": "hi"}
 
 
 def format_values(params: dict) -> dict[str, str]:
-    values = {key: f"{value:g}" for key, value in params.items()}
+    values = {key: f"{value:.15g}" for key, value in params.items()}
     if "overs" in params:
         whole = int(params["overs"])
         values["ball_count"] = str(whole * 6 + round((params["overs"] - whole) * 10))
@@ -27,12 +30,15 @@ def ordered_params(blueprint_id: str, params: dict) -> list[float]:
 
 
 def calculation_for(scene_id: str, params: dict) -> Calculation:
+    if scene_id == OPEN:
+        answer = rounded(compute(params["expression"], params["values"]))
+        return Calculation(formula="quotient", args=(answer.numerator, answer.denominator))
     blueprint = BLUEPRINT_BY_ID[SCENE_BY_ID[scene_id].blueprint]
     return Calculation(formula=blueprint.formula, args=tuple(ordered_params(blueprint.id, params)))
 
 
 def with_unit(value: float, unit: str | None) -> str:
-    number = f"{value:g}"
+    number = f"{value:.15g}"
     if unit == "₹":
         return f"₹{number}"
     if unit == "%":
@@ -54,6 +60,30 @@ def template_fields(scene_id: str, params: dict, language: str) -> dict[str, str
 
 
 def build(row: GeneratedChallenge) -> Challenge:
+    if row.scene_id == OPEN:
+        calc = calculation_for(row.scene_id, row.params)
+        unit = row.params["unit"] or None
+        expr = row.params["expression"].replace("*", "×").replace("/", "÷")
+
+        def field(name):
+            return Text(**{lang[:2]: row.narratives[lang][name] for lang in LANGUAGES})
+
+        approximate = (compute(row.params["expression"], row.params["values"]) * 100).denominator != 1
+        question = field("question")
+        if approximate:
+            instruction = T("Round to two decimal places.", "రెండు దశాంశ స్థానాలకు సవరించండి.", "दो दशमलव स्थानों तक लिखें।")
+            question = Text(**{lang[:2]: f"{question.get(lang)} {instruction.get(lang)}" for lang in LANGUAGES})
+        relation = "≈" if approximate else "="
+        return Challenge(
+            id=row.id, concept_id=row.concept_id, context_type=row.context_type, answer_type="numeric",
+            difficulty=row.difficulty, interests=[], title=field("title"), context=field("story"),
+            question=question, calculation=calc, unit=unit, tolerance=0,
+            hints=[field("hint1"), field("hint2"), T(*(f"{expr} = ?" for _ in LANGUAGES))],
+            explanation=Text(**{
+                lang[:2]: f"{field('hint2').get(lang)} {expr} {relation} {with_unit(calc.value(), unit)}"
+                for lang in LANGUAGES
+            }),
+        )
     scene = SCENE_BY_ID[row.scene_id]
     blueprint = BLUEPRINT_BY_ID[scene.blueprint]
     calculation = calculation_for(row.scene_id, row.params)

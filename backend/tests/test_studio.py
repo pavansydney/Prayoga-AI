@@ -31,7 +31,7 @@ class FakeSarvam:
 
     def __init__(self):
         self.requests: list[httpx.Request] = []
-        self.quantities: dict[str, float] = {}
+        self.disagree = False
         self.narrative_suffix = ""
         self.assessment = {"reasoning_status": "verified", "reasoning_score": 90, "misconception": "",
                            "feedback": "Nice method!"}
@@ -52,24 +52,33 @@ class FakeSarvam:
         name = body["response_format"]["json_schema"]["name"]
         user = body["messages"][1]["content"]
         content = {"Intent": lambda: self.intent, "Assessment": lambda: self.assessment,
-                   "Narrative": lambda: self._narrative(user), "Quantities": lambda: self._read(user)}[name]()
+                   "Problem": lambda: self.problem(json.loads(user)),
+                   "Review": lambda: dict(valid=True, input_units=["item", "person"],
+                                          expression="96 * 12" if self.disagree else self.expression),
+                   "Versions": self.versions}[name]()
         return httpx.Response(200, json={
             "id": "chat-1",
             "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(content, ensure_ascii=False)}}],
             "usage": {"prompt_tokens": 10, "completion_tokens": 5},
         })
 
-    def _narrative(self, user: str) -> dict:
-        roles = re.search(r"Quantities: (.*)", user).group(1).split("; ")
-        self.quantities = {role: float(value) for role, value in (r.rsplit(" = ", 1) for r in roles)}
-        story = re.search(r"Reference story: (.*)", user).group(1)
-        question = re.search(r"Reference question: (.*)", user).group(1)
-        hints = re.search(r"Reference hints: (.*)", user).group(1).split(" | ")
-        return {"title": "AI story", "story": story + self.narrative_suffix, "question": question,
-                "hint1": hints[0], "hint2": hints[1]}
+    def problem(self, data):
+        skill = data.get("concept", "density")
+        options = [ "cricket", "shopping", "mobile", "travel", "gardening"]
+        setting = data.get("context") or next(x for x in options if x not in data.get("locked", {}).get("avoid", []))
+        self.expression = "96 / 12"
+        return dict(concept=skill, context=setting, academic=setting == "school",
+                    story=f"A group in {setting} shared 96 items among 12 people." + self.narrative_suffix,
+                    question="How many per person?", expression=self.expression, unit="items")
 
-    def _read(self, user: str) -> dict:
-        return {name: self.quantities[role] for name, role in re.findall(r"- (\w+): (.*)", user)}
+    def versions(self):
+        def wording(story, question):
+            return dict(topic="Sharing", setting="School", title="AI story", story=story,
+                        question=question, hint1="Think about sharing.", hint2="Divide equally.",
+                        labels=["Items", "People"])
+        return {"en": wording("Sharing", "How many?"),
+                "te": wording("మొత్తం 96 వస్తువులు 12 మందికి సమానంగా పంచాలి", "ఒక్కొక్కరికి ఎన్ని వస్తువులు?"),
+                "hi": wording("कुल 96 वस्तुएँ 12 लोगों में बराबर बाँटनी हैं", "प्रत्येक व्यक्ति को कितनी वस्तुएँ?")}
 
 
 @pytest.fixture
@@ -117,7 +126,7 @@ def test_generation_uses_validated_sarvam_story_and_server_answer(client, studen
     challenge = result["challenge"]
     assert (challenge["source"], challenge["context_key"], challenge["title"]) == ("ai", "cricket", "AI story")
     assert result["ai_error"] is None
-    assert {g["key"] for g in challenge["givens"]} == {"runs", "balls"}
+    assert {g["key"] for g in challenge["givens"]} == {"0", "1"}
     sent = sarvam.requests[0]
     assert str(sent.url) == "https://api.sarvam.ai/v2/chat/completions"
     body = json.loads(sent.content)
@@ -188,13 +197,13 @@ def test_guess_is_never_scored_and_two_numbers_ask_for_clarification(client, stu
     assert len(sarvam.requests) == before
 
 
-def test_language_switch_uses_templates_without_new_ai_calls(client, student, sarvam):
+def test_language_switch_uses_saved_versions_without_new_ai_calls(client, student, sarvam):
     challenge = generate(client, student, concept="percentages", context="cricket", language="en-IN")["challenge"]
     calls = len(sarvam.requests)
     profile = client.get("/api/v1/profile", headers=student).json()
     assert client.put("/api/v1/profile", json={**profile, "language": "hi-IN"}, headers=student).status_code == 200
     hindi = client.get(f"/api/v1/challenges/{challenge['id']}", headers=student).json()
-    assert hindi["source"] == "template" and re.search("[\u0900-\u097f]", hindi["question"])
+    assert hindi["source"] == "ai" and re.search("[\u0900-\u097f]", hindi["question"])
     assert len(sarvam.requests) == calls
 
 
@@ -213,7 +222,7 @@ def test_session_rate_limit_counts_learner_actions(client, student, sarvam):
         response = client.post("/api/v1/ask/understand", json={"text": "teach me cricket maths"}, headers=student)
         assert response.json()["source"] == "ai"
     limited = client.post("/api/v1/ask/understand", json={"text": "teach me cricket maths"}, headers=student).json()
-    assert (limited["source"], limited["ai_error"]) == ("rules", "rate_limited")
+    assert limited["code"] == "rate_limited"
 
 
 def test_daily_service_limit_blocks_transcription(client, student, sarvam):
@@ -364,18 +373,42 @@ def test_five_stop_transfer(client, student, sarvam, verified):
     rates = next(x for x in data if x["concept"]["id"] == "unit-rates")
     assert rates["context_diversity"] == rates["evidence_count"] == 5
     assert (rates["transfer_score"] is not None) == (verified == 2)
-    assert result["challenge"]["context_type"] != "unfamiliar"
+    assert result["challenge"]["context_key"] == "gardening"
 
 
-def test_all_generated_topics_have_three_settings():
-    from app.services.studio.generator import CONCEPT_ORDER, concept_of, eligible
+def test_open_skill_and_blind_review(client, student, sarvam):
+    q = generate(client, student, request="Teach density through pottery")["challenge"]
+    assert q["concept"]["id"] == "density"
+    assert b"Teach density through pottery" in sarvam.requests[0].content
+    assert b"expression" not in json.loads(sarvam.requests[1].content)["messages"][1]["content"].encode()
+    assert answer_of(q["id"]) == 8
+    evaluate(client, student, q["id"], answer="8", explanation="I divided the two quantities")
+    assert any(x["concept"]["id"] == "density" for x in client.get("/api/v1/mastery", headers=student).json())
 
-    for grade in range(5, 11):
-        for topic in CONCEPT_ORDER:
-            pool = [s for s in eligible(grade) if concept_of(s) == topic]
-            if pool:
-                assert len({s.context for s in pool}) >= 3, (grade, topic)
-                assert len({s.context for s in pool if not s.academic}) >= 2
+
+def test_conflicting_review_blocks_creation(client, student, sarvam):
+    sarvam.disagree = True
+    response = client.post("/api/v1/challenges/generate", headers=student, json={"request": "Teach density"})
+    assert response.json()["code"] == "validation_failed"
+
+
+def test_localization_rejects_repeated_quantity(client, student, sarvam):
+    versions = sarvam.versions
+
+    def repeat_quantity():
+        result = versions()
+        result["te"]["question"] += " 96"
+        return result
+
+    sarvam.versions = repeat_quantity
+    response = client.post("/api/v1/challenges/generate", headers=student, json={"request": "Teach sharing"})
+    assert response.status_code == 502
+    assert response.json()["code"] == "validation_failed"
+    assert len(sarvam.requests) == 4
+    with SessionLocal() as db:
+        assert not db.query(GeneratedChallenge).filter_by(profile_id=client.get(
+            "/api/v1/profile", headers=student
+        ).json()["id"]).all()
 
 
 def test_translation_rejects_number_changes_and_uses_server_content(client, student, sarvam, monkeypatch):

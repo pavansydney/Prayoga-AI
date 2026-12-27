@@ -57,7 +57,7 @@ def _next_challenge(db: Session, profile: StudentProfile, challenge: Challenge) 
     step = CONTEXT_ORDER.index(challenge.context_type)
     later = [c for c in unseen(challenge.concept_id) if CONTEXT_ORDER.index(c.context_type) > step]
     candidates = later + unseen(challenge.concept_id)
-    for related in CONCEPT_BY_ID[challenge.concept_id].related:
+    for related in presenter.concept_for(challenge.concept_id).related:
         candidates += unseen(related)
     return candidates[0].id if candidates else None
 

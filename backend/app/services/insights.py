@@ -21,7 +21,8 @@ COMPLETED_MISSION_STATUSES = ("verified", "self_review")
 
 
 def masteries(rounds: list[RoundRecord]) -> dict[str, ConceptMastery]:
-    return {c.id: concept_mastery(c.id, rounds) for c in CONCEPTS}
+    ids = dict.fromkeys([c.id for c in CONCEPTS] + [r.concept_id for r in rounds])
+    return {key: concept_mastery(key, rounds) for key in ids}
 
 
 def saved_ids(db: Session, profile_id: str) -> set[str]:
@@ -91,7 +92,7 @@ def _misconception_feedback(challenge_id: str, concept_id: str, code: str, langu
 
 
 def mastery_view(mastery: ConceptMastery, language: str) -> MasteryOut:
-    concept = CONCEPT_BY_ID[mastery.concept_id]
+    concept = presenter.concept_for(mastery.concept_id)
     data = {k: getattr(mastery, k) for k in MasteryOut.model_fields if hasattr(mastery, k)}
     data["misconceptions"] = [
         MisconceptionOut(
@@ -131,7 +132,7 @@ def build_growth(
 ) -> GrowthOut:
     by_concept = masteries(rounds)
     practiced = [m for m in by_concept.values() if m.successful_attempts + m.failed_attempts > 0]
-    subjects = sorted({CONCEPT_BY_ID[m.concept_id].subject for m in practiced})
+    subjects = sorted({presenter.concept_for(m.concept_id).subject for m in practiced})
     strengths = [
         m for m in practiced if (m.practical_accuracy or 0) >= 75 and m.evidence_count >= 2
     ]

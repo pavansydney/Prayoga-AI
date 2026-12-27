@@ -51,7 +51,8 @@ def evaluate(challenge: Challenge, answer: str, unit: str | None = None) -> Eval
         if unit not in challenge.unit_choices:
             raise InvalidAnswer("That unit is not accepted for this question.")
         value = convert(value, unit, challenge.unit)
-    correct = _close(value, challenge.calculation.value(), challenge.tolerance)
+    expected = challenge.calculation.value()
+    correct = value == expected if challenge.tolerance == 0 else _close(value, expected, challenge.tolerance)
     match = next(
         (
             m

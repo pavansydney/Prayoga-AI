@@ -114,6 +114,9 @@ export function ChallengePlayer({ challenge, source, showArt = true, onNext, onR
           <span className="text-teal-ink">{challenge.subject.name}</span>
           <span aria-hidden="true">·</span>
           <span>{challenge.concept.name}</span>
+          <Link className="font-bold text-primary underline" href={`/ask?concept=${challenge.concept.id}`}>
+            {t("studio.title")}
+          </Link>
           <span aria-hidden="true">·</span>
           <span>{t("challenge.level", { n: challenge.difficulty })}</span>
           <span aria-hidden="true">·</span>

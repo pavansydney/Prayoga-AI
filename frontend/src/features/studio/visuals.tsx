@@ -43,10 +43,10 @@ export function Companion({ mood, className }: { mood: Mood; className?: string 
 
 /** The numbers in the story, styled like the setting: a scoreboard, price tags or cards. */
 export function Givens({ challenge }: { challenge: Challenge }) {
-  const scoreboard = challenge.context_key === "cricket";
-  const price = challenge.context_key === "shopping";
+  const scoreboard = challenge.givens.length === 2;
+  const price = challenge.unit === "₹";
   return (
-    <dl className={cn("grid grid-cols-2 gap-2 rounded-2xl p-3 sm:grid-cols-4", scoreboard ? "bg-navy text-white" : "bg-muted")}>
+    <dl className={cn("grid grid-cols-2 gap-2 rounded-2xl p-3 sm:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]", scoreboard ? "bg-navy text-white" : "bg-muted")}>
       {challenge.givens.map((given) => (
         <div
           key={given.key}
@@ -84,7 +84,7 @@ export function JourneyStrip({ journey }: { journey: Journey }) {
               )}
             >
               <Icon className="size-5" aria-hidden="true" />
-              {t(`studio.context.${step.context}`)}
+              {step.title}
               <span className="text-xs font-normal">
                 {step.method ? t(`studio.method.${step.method}`) : t(`studio.step.${step.status}`)}
               </span>

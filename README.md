@@ -14,7 +14,7 @@ in English, Telugu and Hindi.
 **Sarvam Year-End Hackathon · Learn a New Skill · Dvaya Labs**
 
 Can you recognize the same division problem on a receipt, a cricket scoreboard and a data plan?
-Start **Ask PRAYOGA → One idea, five challenges**. Explain how you solved each problem.
+Start **Ask PRAYOGA**. Explain how you solved each problem.
 A correct guess prompts another question. Growth separates the method you verified
 independently from work that needed help.
 
@@ -34,16 +34,26 @@ files, sample requests and reproduction steps.
 Say what you want to learn, for example "క్రికెట్ తో నాకు గణితం నేర్పించు" (teach me maths
 with cricket). PRAYOGA then:
 
-1. transcribes your speech with Saaras, lets you edit it, then identifies the idea and setting with Sarvam 105B
-2. picks numbers, computes the answer and asks Sarvam 105B to tell the story in your language
+1. transcribes speech with Saaras and lets you edit the request
+2. asks Sarvam 105B to invent the skill, setting, numbers, story, question and solution expression.
+   A separate 105B call solves the visible problem without seeing the proposed expression.
+   The backend evaluates both with bounded rational arithmetic and requires exact agreement.
+   A third call creates English, Telugu and Hindi versions with hints and labels.
 3. reads the question aloud (Bulbul) and takes a spoken or typed answer
 4. gives hints for a wrong answer and asks how you worked it out for a right one
 5. moves the same idea to a new setting, such as from cricket strike rate to a shop discount
 
 If generation fails validation, the learner sees an error and can retry. No substitute
-challenge is created. Discover retains its authored exercises and simulations. A language
-switch can show localized blueprint wording for the same values. **Read in another language**
+challenge is created. Discover generates one challenge at a time on request using the
+same Studio pipeline. Other parts of the app still include authored exercises and
+simulations. A language switch can show saved AI wording for the same values. **Read in another language**
 makes an explicit Sarvam Translate call and displays the result beside the original.
+
+The numeric verifier supports positive answers, arithmetic, exact square roots and cricket
+overs. It rounds final results half up to two decimal places when necessary. It cannot
+prove that the language, units or model interpretation are correct. Generation normally
+takes three model calls. Invalid drafts can trigger up to three author attempts and
+one localization retry. Legacy templates only reconstruct earlier saved Studio questions.
 
 ## Product Demonstration
 
@@ -121,13 +131,13 @@ sequenceDiagram
     S->>P: Speaks what they want to learn
     P->>A: WAV recording
     A-->>P: Transcript
-    P->>L: Which maths idea and setting?
-    L-->>P: Concept and setting
-    Note over P: Server picks numbers and computes the answer
-    P->>L: Tell this problem as a story
-    L-->>P: Story as JSON
-    P->>L: Read the quantities back
-    L-->>P: Quantities, which must match
+    P->>L: Full request, grade and constraints
+    L-->>P: Original problem and arithmetic expression
+    P->>L: Solve visible question without expression
+    L-->>P: Validity and second expression
+    Note over P: Compute both exactly and reject disagreement
+    P->>L: Localize verified problem and write hints
+    L-->>P: Three language versions
     P->>B: Question text
     B-->>P: MP3 audio
     P-->>S: Question on screen and read aloud
@@ -288,7 +298,7 @@ Rate limits, error codes and validation rules are in
   reasoning feedback, adaptive hints and transfer to a new setting with a concept journey
 * **Challenges:** 40 curated questions across 12 concepts in maths, physics and everyday
   science, with multiple-choice, numeric, slider and prediction formats, hints and a "why"
-  check, plus generated questions from 13 maths templates
+  check, plus AI-generated quantitative questions without a fixed topic list
 * **Listen button:** reads questions, hints, explanations and tutor feedback aloud
 * **Discovery feed:** ordered by a weighted formula, with a stopping point after five cards
 * **Growth:** personal history, charts and experimental knowledge transfer indicators

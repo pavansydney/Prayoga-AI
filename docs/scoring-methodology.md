@@ -21,7 +21,7 @@ Each challenge is textbook (`academic`), everyday (`familiar`) or new-situation
   solved or revealed; the latest round with evidence counts.
 * Revealing the answer before submitting produces no evidence.
 * A "why" check is offered only if the challenge was solved before the answer was shown.
-* Generated challenges count once per setting template in each 12 hour window, so making
+* Generated challenges count once per setting identifier in each 12 hour window, so making
   many similar questions does not add evidence.
 
 ## Measures (0 to 100)

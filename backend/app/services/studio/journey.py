@@ -3,14 +3,11 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.content.catalog import CONCEPT_BY_ID
 from app.engines.scoring import latest_evidence
 from app.models import ChallengeRound, GeneratedChallenge, StudentProfile
 from app.schemas.studio import Journey, JourneyStep
 from app.services.learning import round_records
-from app.services.studio.generator import concept_of, context_rank, eligible
-
-LABEL_ORDER = ("school", "cricket", "shopping", "mobile", "travel", "cooking", "household", "environment")
+from app.services.presenter import concept_for
 
 
 def journey(db: Session, profile: StudentProfile, concept_id: str, current_context: str | None = None) -> Journey:
@@ -32,19 +29,18 @@ def journey(db: Session, profile: StudentProfile, concept_id: str, current_conte
         elif attempts and status.get(context) != "solved":
             status[context] = "tried"
 
-    scenes = sorted((s for s in eligible(profile.grade) if concept_of(s) == concept_id), key=context_rank)
-    by_context = {}
-    for scene in scenes:
-        by_context.setdefault(scene.context, scene)
-    ordered = sorted(by_context.values(), key=lambda s: LABEL_ORDER.index(s.context))
+    rows = db.scalars(select(GeneratedChallenge).where(
+        GeneratedChallenge.profile_id == profile.id, GeneratedChallenge.concept_id == concept_id
+    ).order_by(GeneratedChallenge.created_at, GeneratedChallenge.id))
+    labels = {}
+    topic = concept_for(concept_id).name.get(profile.language)
+    for row in rows:
+        wording = row.narratives.get(profile.language, {})
+        topic = wording.get("topic", topic)
+        labels[row.context_key] = wording.get("setting", row.context_key.replace("-", " ").title())
     steps = [
-        JourneyStep(
-            context=s.context,
-            title=s.title.get(profile.language),
-            status=status.get(s.context, "new"),
-            current=s.context == current_context,
-            method=methods.get(s.context),
-        )
-        for s in ordered
+        JourneyStep(context=key, title=label, status=status.get(key, "new"),
+                    current=key == current_context, method=methods.get(key))
+        for key, label in labels.items()
     ]
-    return Journey(concept_id=concept_id, concept=CONCEPT_BY_ID[concept_id].name.get(profile.language), steps=steps)
+    return Journey(concept_id=concept_id, concept=topic, steps=steps)

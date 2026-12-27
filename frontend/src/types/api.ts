@@ -57,22 +57,15 @@ export interface Challenge {
   reasons: ReasonCode[];
   source: "curated" | "ai" | "template";
   context_key: string | null;
+  setting: string | null;
   givens: { key: string; label: string; value: string }[];
 }
 
-export type StudioContext =
-  | "cricket"
-  | "shopping"
-  | "mobile"
-  | "travel"
-  | "cooking"
-  | "household"
-  | "environment"
-  | "school";
+export type StudioContext = string;
 
 export interface Understanding {
   concept: string | null;
-  context: StudioContext | "unspecified" | null;
+  context: StudioContext | null;
   source: "ai" | "rules";
   ai_error: string | null;
 }
