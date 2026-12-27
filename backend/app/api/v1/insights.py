@@ -16,12 +16,6 @@ def growth(profile: StudentProfile = Depends(current_profile), db: Session = Dep
     return insights.student_growth(db, profile)
 
 
-@router.get("/growth/sample", response_model=GrowthOut)
-def growth_sample(profile: StudentProfile = Depends(current_profile)):
-    """Fictional data for previewing the dashboard. Never mixed with real activity."""
-    return insights.sample_growth(profile.language)
-
-
 @router.get("/mastery", response_model=list[MasteryOut])
 def mastery(profile: StudentProfile = Depends(current_profile), db: Session = Depends(get_db)):
     by_concept = insights.masteries(learning.round_records(db, profile.id))

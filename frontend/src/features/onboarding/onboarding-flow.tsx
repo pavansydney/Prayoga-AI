@@ -3,8 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Play, Sparkles } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { ArrowLeft, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { ConceptArt } from "@/components/illustrations/concept-art";
@@ -27,7 +26,6 @@ const STEPS = ["language", "about", "interests", "goals"] as const;
 
 export function OnboardingFlow() {
   const { t, language } = useI18n();
-  const router = useRouter();
   const startSession = useStartSession();
   const [step, setStep] = useState(-1);
   const [done, setDone] = useState(false);
@@ -38,13 +36,6 @@ export function OnboardingFlow() {
   });
   const { errors } = form.formState;
 
-  const demo = useMutation({
-    mutationFn: () => api.startDemo(language),
-    onSuccess: (session) => {
-      startSession(session);
-      router.push("/home");
-    },
-  });
   const create = useMutation({
     mutationFn: (values: ProfileForm) => api.onboard({ ...values, language } as ProfileInput),
     onSuccess: (session) => {
@@ -60,7 +51,7 @@ export function OnboardingFlow() {
     else form.handleSubmit((values) => create.mutate(values))();
   };
 
-  const failure = demo.error ?? create.error;
+  const failure = create.error;
   const errorText = (message?: string) =>
     message ? (
       <p role="alert" className="text-sm font-semibold text-destructive">
@@ -89,12 +80,7 @@ export function OnboardingFlow() {
               <p className="text-muted-foreground">{t("onboarding.welcomeText")}</p>
             </div>
             <div className="space-y-3">
-              <Button className="h-13 w-full rounded-full text-base font-bold" disabled={demo.isPending} onClick={() => demo.mutate()}>
-                <Play aria-hidden="true" />
-                {t("onboarding.demo")}
-              </Button>
-              <p className="text-xs text-muted-foreground">{t("onboarding.demoNote")}</p>
-              <Button variant="outline" className="h-12 w-full rounded-full font-bold" onClick={() => setStep(0)}>
+              <Button className="h-12 w-full rounded-full font-bold" onClick={() => setStep(0)}>
                 <Sparkles aria-hidden="true" />
                 {t("onboarding.start")}
               </Button>
@@ -200,7 +186,6 @@ export function OnboardingFlow() {
           </p>
         )}
       </main>
-      <p className="text-center text-xs text-muted-foreground">{t("app.demoBadge")}</p>
     </div>
   );
 }

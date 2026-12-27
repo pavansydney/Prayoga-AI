@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.content.blueprints import BLUEPRINTS
 from app.content.catalog import CHALLENGE_BY_ID, CONCEPT_BY_ID, MISSION_BY_ID
 from app.content.challenges import CHALLENGES
 from app.content.concepts import CONCEPTS
@@ -13,7 +14,7 @@ from app.engines.recommendation import Recommendation, recommend
 from app.engines.scoring import ConceptMastery, RoundRecord, concept_mastery, overall_summary
 from app.models import ChallengeAttempt, MissionSubmission, SavedDiscovery, StudentProfile, utcnow
 from app.schemas import ChallengeOut, DayActivity, GrowthOut, MasteryOut, MisconceptionOut, Named, Overall
-from app.services import learning, presenter
+from app.services import challenges, learning, presenter
 
 IST = timedelta(hours=5, minutes=30)
 COMPLETED_MISSION_STATUSES = ("verified", "self_review")
@@ -29,10 +30,10 @@ def saved_ids(db: Session, profile_id: str) -> set[str]:
 
 
 def view(db: Session, profile: StudentProfile, challenge_id: str, saved: set[str], reasons=None) -> ChallengeOut:
-    challenge = CHALLENGE_BY_ID[challenge_id]
+    challenge, generated = challenges.find(db, profile.id, challenge_id)
     record = learning.latest_round(db, profile.id, challenge_id)
     return presenter.challenge_view(
-        challenge, profile.language, profile.grade, record, challenge_id in saved, reasons
+        challenge, profile.language, profile.grade, record, challenge_id in saved, reasons, generated
     )
 
 
@@ -80,8 +81,11 @@ def mission_statuses(db: Session, profile_id: str) -> dict[str, str]:
     return statuses
 
 
-def _misconception_feedback(challenge_id: str, code: str, language: str) -> str:
-    matches = (m for m in CHALLENGE_BY_ID[challenge_id].misconceptions if m.code == code)
+def _misconception_feedback(challenge_id: str, concept_id: str, code: str, language: str) -> str:
+    if challenge_id in CHALLENGE_BY_ID:
+        matches = (m for m in CHALLENGE_BY_ID[challenge_id].misconceptions if m.code == code)
+    else:
+        matches = (m for b in BLUEPRINTS if b.concept_id == concept_id for m in b.mistakes if m.code == code)
     found = next(matches, None)
     return found.feedback.get(language) if found else code
 
@@ -93,7 +97,7 @@ def mastery_view(mastery: ConceptMastery, language: str) -> MasteryOut:
         MisconceptionOut(
             code=code,
             count=count,
-            feedback=_misconception_feedback(mastery.misconception_sources[code], code, language),
+            feedback=_misconception_feedback(mastery.misconception_sources[code], concept.id, code, language),
         )
         for code, count in mastery.misconceptions.items()
     ]
@@ -124,7 +128,6 @@ def build_growth(
     language: str,
     recommended: list[ChallengeOut],
     recommended_missions: list[Named],
-    sample: bool,
 ) -> GrowthOut:
     by_concept = masteries(rounds)
     practiced = [m for m in by_concept.values() if m.successful_attempts + m.failed_attempts > 0]
@@ -139,7 +142,6 @@ def build_growth(
         or (m.practical_accuracy is not None and m.practical_accuracy < 60)
     ]
     return GrowthOut(
-        sample=sample,
         overall=Overall(**overall_summary(list(by_concept.values()), rounds)),
         concepts_explored=len(practiced),
         missions_completed=missions_completed,
@@ -178,45 +180,4 @@ def student_growth(db: Session, profile: StudentProfile) -> GrowthOut:
         profile.language,
         recommended_views(db, profile, rounds, 3),
         suggested_missions(profile.language, completed, focus),
-        sample=False,
-    )
-
-
-def sample_growth(language: str) -> GrowthOut:
-    """Fictional history, clearly flagged, so judges can preview a populated dashboard."""
-    now = utcnow()
-    script = [
-        # concept, context, challenge, independent, reasoning, days ago
-        ("percentages", "academic", "percentages-a", True, None, 6),
-        ("percentages", "familiar", "percentages-f", True, True, 5),
-        ("percentages", "unfamiliar", "percentages-u", False, False, 4),
-        ("unit-rates", "academic", "unit-rates-a", True, None, 4),
-        ("unit-rates", "familiar", "unit-rates-f", True, True, 3),
-        ("unit-rates", "unfamiliar", "unit-rates-u", True, True, 2),
-        ("unit-rates", "familiar", "unit-rates-milk", True, True, 1),
-        ("speed-time", "academic", "speed-time-a", True, None, 2),
-        ("speed-time", "familiar", "speed-time-f", False, None, 1),
-        ("light-shadows", "familiar", "light-shadows-f", True, True, 0),
-    ]
-    rounds, events = [], []
-    for concept_id, context, challenge_id, independent, reasoning, days in script:
-        when = now - timedelta(days=days)
-        rounds.append(
-            RoundRecord(
-                challenge_id=challenge_id,
-                concept_id=concept_id,
-                context_type=context,
-                first_correct=independent,
-                attempts_count=1 if independent else 2,
-                correct_attempts=1,
-                hints_used=0 if independent else 1,
-                reasoning_correct=reasoning,
-                difficulty=CHALLENGE_BY_ID[challenge_id].difficulty,
-                started_at=when,
-                last_attempt_at=when,
-            )
-        )
-        events.extend([(when, True)] if independent else [(when, False), (when, True)])
-    return build_growth(
-        rounds, events, 2, language, [], suggested_missions(language, set(), ["speed-time"]), sample=True
     )

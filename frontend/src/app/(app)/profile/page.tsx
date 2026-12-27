@@ -47,7 +47,6 @@ function ProfileEditor({ profile }: { profile: Profile }) {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-extrabold">{t("profile.title")}</h1>
-        {profile.is_demo && <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold">{t("profile.demo")}</span>}
       </div>
 
       <form

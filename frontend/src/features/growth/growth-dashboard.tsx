@@ -63,7 +63,7 @@ export function GrowthDashboard({ data }: { data: Growth }) {
           <Panel title={t("growth.details")}>
             <ul className="divide-y">
               {data.concepts.map((c) => (
-                <ConceptRow key={c.concept.id} mastery={c} linked={!data.sample} />
+                <ConceptRow key={c.concept.id} mastery={c} linked />
               ))}
             </ul>
           </Panel>

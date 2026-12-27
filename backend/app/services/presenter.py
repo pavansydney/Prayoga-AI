@@ -1,13 +1,16 @@
 """Turn multilingual content into localized API views."""
 
+import re
 from hashlib import sha256
 
+from app.content.blueprints import SCENE_BY_ID
 from app.content.catalog import CONCEPT_BY_ID
 from app.content.concepts import SUBJECTS
 from app.content.schema import Challenge, Mission, Option
-from app.models import ChallengeRound
+from app.models import ChallengeRound, GeneratedChallenge
 from app.schemas import (
     ChallengeOut,
+    Given,
     MissionFieldOut,
     MissionOut,
     Named,
@@ -15,6 +18,7 @@ from app.schemas import (
     ReasoningOut,
     SliderOut,
 )
+from app.services.challenges import format_values
 from app.services.learning import is_stale
 
 
@@ -40,8 +44,16 @@ def challenge_view(
     record: ChallengeRound | None = None,
     saved: bool = False,
     reasons: list[str] | None = None,
+    generated: GeneratedChallenge | None = None,
 ) -> ChallengeOut:
     concept = CONCEPT_BY_ID[challenge.concept_id]
+    source, context_key, givens = "curated", None, []
+    if generated is not None:
+        scene = SCENE_BY_ID[generated.scene_id]
+        source = "ai" if language in generated.narratives else "template"
+        context_key = generated.context_key
+        values = format_values(generated.params)
+        givens = [Given(key=k, label=v.get(language), value=values[k]) for k, v in scene.labels.items()]
     if record and is_stale(record):
         record = None
     if record is None:
@@ -78,7 +90,17 @@ def challenge_view(
         status=status,
         saved=saved,
         reasons=reasons or [],
+        source=source,
+        context_key=context_key,
+        givens=givens,
     )
+
+
+def spoken_question(challenge: Challenge, language: str) -> str:
+    """What the Listen button reads: the situation, the question and any choices."""
+    parts = [challenge.context.get(language), challenge.question.get(language)]
+    parts += [o.text.get(language) for o in challenge.options]
+    return ". ".join(re.sub(r"[.\u0964]\s*$", "", p) for p in parts)
 
 
 def reasoning_view(challenge: Challenge, language: str) -> ReasoningOut:

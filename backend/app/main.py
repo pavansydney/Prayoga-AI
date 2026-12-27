@@ -9,12 +9,12 @@ from fastapi.responses import JSONResponse
 from app.api.v1 import router
 from app.content.challenges import CHALLENGES
 from app.core.config import BACKEND_DIR, Settings, get_settings
+from app.core.errors import AIError
 from app.engines.evaluation import InvalidAnswer
 from app.schemas import HealthOut
 from app.services.learning import LearningStateError
-from app.services.sarvam_tts import SpeechError
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 def run_migrations(url: str) -> None:
@@ -32,7 +32,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="PRAYOGA API",
     version=VERSION,
-    description="Experiential learning API. Curated, deterministic content; speech by Sarvam AI.",
+    description="Experiential learning API: server-computed answers, Sarvam AI for language and speech.",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -54,11 +54,13 @@ def learning_state(_request: Request, error: LearningStateError):
     return JSONResponse({"detail": str(error)}, status.HTTP_409_CONFLICT)
 
 
-@app.exception_handler(SpeechError)
-def speech_error(_request: Request, error: SpeechError):
+@app.exception_handler(AIError)
+def ai_error(_request: Request, error: AIError):
+    headers = {"Retry-After": str(error.retry_after)} if error.retry_after else None
     return JSONResponse(
         {"detail": error.message, "code": error.code, "sarvam_request_id": error.request_id},
         error.status_code,
+        headers,
     )
 
 
@@ -69,7 +71,7 @@ def health():
     return HealthOut(
         status="ok",
         version=VERSION,
-        content_mode="curated-demo",
-        sarvam="tts_key_present" if has_key else "tts_key_missing",
+        content_mode="curated-and-generated",
+        sarvam="key_present" if has_key else "key_missing",
         challenges=len(CHALLENGES),
     )

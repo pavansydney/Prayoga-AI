@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartColumnIncreasing, Compass, Flag, House, ScanLine, UserRound } from "lucide-react";
+import { ChartColumnIncreasing, Compass, Flag, House, Mic, ScanLine, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
@@ -41,6 +41,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Logo />
         </Link>
         <nav aria-label={t("nav.main")} className="mt-6 flex flex-col gap-1">
+          <Link
+            href="/ask"
+            aria-current={isActive("/ask") ? "page" : undefined}
+            className={cn(
+              "mb-2 flex items-center gap-3 rounded-2xl bg-orange px-3 py-3 font-bold text-navy transition-colors hover:bg-orange/90",
+              isActive("/ask") && "ring-4 ring-orange/30",
+            )}
+          >
+            <Mic className="size-5" aria-hidden="true" />
+            {t("nav.ask")}
+          </Link>
           {NAV.map(({ href, key, icon: Icon }) => (
             <Link
               key={href}
@@ -59,7 +70,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="mt-auto space-y-3">
-          <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">{t("app.demoBadge")}</p>
           <div className="flex items-center gap-3">
             {avatar}
             <span className="truncate text-sm font-semibold">{profile.data?.nickname}</span>
@@ -73,6 +83,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Logo className="[&>span]:hidden sm:[&>span]:inline" />
           </Link>
           <div className="ml-auto flex items-center gap-2">
+            <Link
+              href="/ask"
+              aria-label={t("nav.ask")}
+              aria-current={isActive("/ask") ? "page" : undefined}
+              className="grid size-10 place-items-center rounded-full bg-orange text-navy lg:hidden"
+            >
+              <Mic className="size-5" aria-hidden="true" />
+            </Link>
             <LanguageSwitcher />
             <span className="lg:hidden">{avatar}</span>
           </div>

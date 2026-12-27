@@ -12,8 +12,8 @@ The differentiator: measure whether a student can independently apply an academi
 unfamiliar real-world situations, not just answer textbook questions.
 
 Product pillars: Discover (objects to concepts), Apply (concepts to missions) and Social
-(curated, moderated family and community challenges). Social is planned, not built. The only
-AI integration today is Sarvam text to speech.
+(curated, moderated family and community challenges). Social is planned, not built. Sarvam
+is used for the language model (105B), speech to text (Saaras) and speech (Bulbul).
 
 Progress is tracked in [TASKS.md](../TASKS.md). Design detail lives in [docs/](../docs/).
 
@@ -27,9 +27,9 @@ frontend/  Next.js App Router, TypeScript strict, Tailwind v4, shadcn/ui
   src/locales/     en.ts is the key source; te.ts and hi.ts are typed against it
   src/services/    the only place that calls the API
 backend/   FastAPI, Pydantic, SQLAlchemy, Alembic
-  app/content/     curated multilingual concepts, challenges, objects, missions
-  app/engines/     pure deterministic logic: evaluation, units, scoring, recommendation
-  app/services/    persistence and view building
+  app/content/     curated multilingual concepts, challenges, objects, missions, blueprints
+  app/engines/     pure deterministic logic: evaluation, scoring, narrative, audio, numbers
+  app/services/    persistence, views, Sarvam clients, generation, tutor, usage limits
   app/api/v1/      thin route handlers
 ```
 
@@ -65,10 +65,14 @@ Frontend (from `frontend/`): `npm install`, `npm run dev`, `npm run lint`,
    is filtered by the authenticated profile id.
 8. SQLite for local development; `DATABASE_URL` switches to PostgreSQL. Schema changes need
    an Alembic revision (`alembic revision --autogenerate`), and `alembic check` must pass.
-9. Provider-specific AI code (Sarvam, vision, documents) goes behind services in
-   `app/services/`. Speech is Sarvam only (`services/sarvam_tts.py`): no browser-voice,
-   recorded or mock fallback, and failures are shown to the user. Other capabilities that
-   are not integrated use clearly labelled curated behaviour.
+9. Provider-specific AI code goes behind services in `app/services/` (`ai/`, `studio/`,
+   `sarvam_tts.py`). Speech is Sarvam only: no browser-voice, recorded or mock fallback, and
+   failures are shown. Text AI may fall back to deterministic templates or rules, which must
+   be labelled.
+10. The language model never decides numbers, answers or correctness. It retells a
+    server-built problem (checked by `engines/narrative.py`) and judges explanations only.
+11. Every provider call goes through `services/usage.py` so rate and daily limits apply.
+    Never log or store prompts, transcripts or audio.
 
 ## Rules for changes
 

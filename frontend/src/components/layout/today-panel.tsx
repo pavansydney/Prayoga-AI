@@ -7,7 +7,7 @@ import { api } from "@/services/api";
 /** Contextual progress panel shown beside the learning area on wide screens. */
 export function TodayPanel() {
   const { t } = useI18n();
-  const { data } = useQuery({ queryKey: ["growth", "mine"], queryFn: () => api.growth(false) });
+  const { data } = useQuery({ queryKey: ["growth", "mine"], queryFn: api.growth });
   const today = data?.weekly.at(-1);
   const score = data?.overall.transfer_score;
 

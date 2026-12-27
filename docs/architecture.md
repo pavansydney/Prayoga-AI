@@ -29,12 +29,32 @@ FastAPI
 ## Data model
 
 Implemented tables: `users`, `student_profiles`, `challenge_rounds`, `challenge_attempts`,
-`saved_discoveries`, `mission_submissions`. All have UUID keys, created and updated
-timestamps, foreign keys with cascade delete, and indexes on ownership columns.
+`saved_discoveries`, `mission_submissions`, `generated_challenges`, `api_usage`. They have
+created and updated timestamps and indexes on ownership columns; student-owned rows cascade
+on delete. `api_usage` keeps only counts, models, durations and error codes.
 
 The wider model (parent links, subjects, concepts, discoveries, challenges, community,
-family groups, AI usage logs) is added when a feature needs it. Interests and goals are JSON
-on the profile. Concept mastery and recommendations are computed on read.
+family groups) is added when a feature needs it. Interests and goals are JSON on the
+profile. Concept mastery and recommendations are computed on read.
+
+## Ask PRAYOGA flow
+
+```text
+receipt crop -> /discover/receipt -> Document AI -> learner verifies quantity and total
+question -> /challenges/{id}/translate -> Sarvam Translate -> compare with original
+speech -> /voice/transcribe -> Saaras -> learner reviews transcript
+text   -> /ask/understand   -> Sarvam 105B (concept, setting)
+       -> /challenges/generate
+            server: blueprint -> numbers -> answer (content/schema.py formulas)
+            Sarvam 105B: story -> engines/narrative checks -> blind quantity read-back
+            stored in generated_challenges, built into the same Challenge model
+       -> /voice/synthesize -> Bulbul
+answer -> /challenges/{id}/evaluate -> engines/evaluation decides correctness,
+                                       Sarvam 105B judges the explanation
+       -> /challenges/{id}/transfer -> same concept, different setting
+```
+
+Generated challenges reuse the existing attempt, hint, reveal, save and scoring paths.
 
 ## Request flow for an answer
 
@@ -55,6 +75,10 @@ spreads concepts and subjects. Each item carries the reasons shown to the studen
 * Nickname only; no email, school or location is collected.
 * Only token hashes are stored. Data is scoped by profile and deletable from Profile.
 * Photos chosen in Scan are previewed on the device and are not uploaded.
-* The Listen button sends the card's text to Sarvam. The API key stays on the backend.
-* Answers are parsed as data; nothing is evaluated as code.
-* Gaps before real child accounts: parental consent, session expiry, rate limiting.
+* Voice recordings are sent to Sarvam for transcription and are not stored. Request text,
+  explanations and challenge text go to Sarvam; the API key stays on the backend.
+* Answers and explanations are parsed as data; nothing is evaluated as code, and the model
+  is told never to follow instructions found in them.
+* AI calls are rate limited and capped per day (see
+  [Sarvam integration](sarvam-integration.md)).
+* Gaps before real child accounts: parental consent and session expiry.

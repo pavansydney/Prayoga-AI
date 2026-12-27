@@ -1,4 +1,4 @@
-"""Built-in demonstration objects for the Scan screen. Values in their challenges are labelled examples."""
+"""Object index for browsing authored science and maths exercises."""
 
 from app.content.schema import DemoObject, T
 

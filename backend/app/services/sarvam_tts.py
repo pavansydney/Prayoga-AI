@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import httpx
 
 from app.core.config import Settings
+from app.core.errors import AIError
 
 TTS_URL = "https://api.sarvam.ai/text-to-speech"
 MODEL = "bulbul:v4-flash"
@@ -39,13 +40,9 @@ _cache: OrderedDict[tuple[str, str], tuple[bytes, str | None]] = OrderedDict()
 _cache_lock = threading.Lock()
 
 
-class SpeechError(Exception):
+class SpeechError(AIError):
     def __init__(self, code: str, message: str, status_code: int, request_id: str | None = None):
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.status_code = status_code
-        self.request_id = request_id
+        super().__init__(code, message, status_code, request_id)
 
 
 @dataclass(frozen=True)
@@ -79,12 +76,14 @@ class SarvamTextToSpeechService:
         api_key: str,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        model: str = MODEL,
     ):
         self._api_key = api_key.strip()
         self._transport = transport
         self._sleep = sleep
+        self.model = model
 
-    def synthesize(self, text: str, language: str) -> Speech:
+    def require_key(self) -> None:
         if not self._api_key:
             raise SpeechError(
                 "not_configured", "SARVAM_API_KEY is not set. Add it to backend/.env.", 503
@@ -92,6 +91,12 @@ class SarvamTextToSpeechService:
         if not self._api_key.isascii():
             raise SpeechError("invalid_key", "SARVAM_API_KEY contains unexpected characters.", 502)
 
+    def is_cached(self, text: str, language: str) -> bool:
+        with _cache_lock:
+            return (language, text) in _cache
+
+    def synthesize(self, text: str, language: str) -> Speech:
+        self.require_key()
         key = (language, text)
         with _cache_lock:
             if key in _cache:
@@ -110,7 +115,7 @@ class SarvamTextToSpeechService:
         payload = {
             "text": text,
             "language_code": language,
-            "model": MODEL,
+            "model": self.model,
             "speaker": SPEAKERS[language],
             "pace": PACE,
             "output_audio_codec": "mp3",
@@ -172,7 +177,7 @@ class SarvamTextToSpeechService:
         logger.info(
             "Sarvam TTS ok request_id=%s model=%s language=%s characters=%d bytes=%d",
             request_id,
-            MODEL,
+            self.model,
             language,
             characters,
             len(audio),
@@ -182,4 +187,7 @@ class SarvamTextToSpeechService:
 
 def get_tts_service() -> SarvamTextToSpeechService:
     # Settings are re-read per request, so editing backend/.env needs no restart.
-    return SarvamTextToSpeechService(Settings().sarvam_api_key.get_secret_value())
+    settings = Settings()
+    return SarvamTextToSpeechService(
+        settings.sarvam_api_key.get_secret_value(), model=settings.sarvam_tts_model
+    )

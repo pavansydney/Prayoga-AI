@@ -33,8 +33,26 @@ def same(value: str) -> Text:
     return Text(en=value, te=value, hi=value)
 
 
+def overs_to_balls(overs: float) -> int:
+    """Cricket notation: 12.3 overs is 12 overs and 3 balls, not 12.3 overs."""
+    whole = int(overs)
+    balls = round((overs - whole) * 10)
+    if overs < 0 or balls > 5 or abs(overs * 10 - round(overs * 10)) > 1e-9:
+        raise ValueError(f"{overs} is not a valid number of overs")
+    return whole * 6 + balls
+
+
 FORMULAS = {
     "quotient": lambda a, b: a / b,
+    "percent_rate": lambda part, whole: part * 100 / whole,
+    "run_rate_overs": lambda runs, overs: runs * 6 / overs_to_balls(overs),
+    "scale": lambda base_a, base_b, new_a: base_b * new_a / base_a,
+    "fraction_of": lambda numerator, denominator, total: total * numerator / denominator,
+    "average": lambda *values: sum(values) / len(values),
+    "difference": lambda larger, smaller: larger - smaller,
+    "discounted": lambda price, percent: price - price * percent / 100,
+    "percentage_change": lambda old, new: (new - old) * 100 / old,
+    "litres_to_ml": lambda litres: litres * 1000,
     "midpoint": lambda start, end: (start + end) / 2,
     "unit_price": lambda price, qty, per: price / qty * per,
     "percent_of": lambda pct, whole: whole * pct / 100,

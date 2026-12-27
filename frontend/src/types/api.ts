@@ -21,10 +21,9 @@ export interface Profile {
   grade: number;
   interests: string[];
   goals: string[];
-  is_demo: boolean;
 }
 
-export type ProfileInput = Omit<Profile, "id" | "is_demo">;
+export type ProfileInput = Omit<Profile, "id">;
 
 export interface Session {
   token: string;
@@ -56,7 +55,78 @@ export interface Challenge {
   status: "new" | "in_progress" | "solved" | "revealed";
   saved: boolean;
   reasons: ReasonCode[];
+  source: "curated" | "ai" | "template";
+  context_key: string | null;
+  givens: { key: string; label: string; value: string }[];
 }
+
+export type StudioContext =
+  | "cricket"
+  | "shopping"
+  | "mobile"
+  | "travel"
+  | "cooking"
+  | "household"
+  | "environment"
+  | "school";
+
+export interface Understanding {
+  concept: string | null;
+  context: StudioContext | "unspecified" | null;
+  source: "ai" | "rules";
+  ai_error: string | null;
+}
+
+export interface Journey {
+  concept_id: string;
+  concept: string;
+  steps: { context: StudioContext; title: string; status: "new" | "tried" | "solved"; current: boolean; method: "independent" | "assisted" | "unchecked" | null }[];
+}
+
+export interface StudioChallenge {
+  challenge: Challenge;
+  journey: Journey;
+  ai_error: string | null;
+}
+
+export type ReasoningStatus =
+  | "verified"
+  | "partially_correct"
+  | "misconception_detected"
+  | "insufficient_evidence"
+  | "unclear";
+
+export interface Evaluation {
+  answer_correct: boolean | null;
+  reasoning_status: ReasoningStatus;
+  reasoning_score: number | null;
+  identified_misconception: string | null;
+  feedback: string;
+  next_action: "clarify_answer" | "retry_with_hint" | "explain_reasoning" | "transfer_challenge";
+  hint_required: boolean;
+  answer_heard: number | null;
+  hints: string[];
+  explanation: string | null;
+  feedback_source: "ai" | "rules";
+  ai_error: string | null;
+}
+
+export interface Transcript {
+  transcript: string;
+  language: string | null;
+  number: number | null;
+  ambiguous: boolean;
+}
+
+export interface AIStatus {
+  translation: boolean;
+  key_present: boolean;
+  generation: boolean;
+  voice_input: boolean;
+  max_recording_seconds: number;
+}
+
+export type SpeechPart = "question" | "hint" | "explanation" | "feedback";
 
 export interface Feed {
   items: Challenge[];
@@ -149,11 +219,10 @@ export interface Mastery {
   hint_dependency: number | null;
   misconceptions: { code: string; count: number; feedback: string }[];
   status: "no_evidence" | "insufficient" | "early_indicator";
-  missing: ("practical" | "unfamiliar" | "reasoning" | "more_attempts")[];
+  missing: ("practical" | "unfamiliar" | "reasoning" | "transfer_methods" | "more_attempts")[];
 }
 
 export interface Growth {
-  sample: boolean;
   overall: {
     academic_accuracy: number | null;
     practical_accuracy: number | null;

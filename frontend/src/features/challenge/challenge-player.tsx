@@ -93,10 +93,6 @@ export function ChallengePlayer({ challenge, source, showArt = true, onNext, onR
     return t(invalidNumber ? "validation.number" : "common.error");
   };
 
-  const spokenText = [challenge.context, challenge.question, ...challenge.options.map((o) => o.text)]
-    .map((part) => part.replace(/[.।]\s*$/, ""))
-    .join(". ");
-
   return (
     <article className="surface overflow-hidden">
       {showArt && (
@@ -153,11 +149,15 @@ export function ChallengePlayer({ challenge, source, showArt = true, onNext, onR
         <p className="text-lg font-semibold">{challenge.question}</p>
 
         <SpeakButton
-          key={`${challenge.language}:${spokenText}`}
-          text={spokenText}
+          key={`${challenge.id}:${challenge.language}`}
+          challengeId={challenge.id}
+          part="question"
           language={challenge.language}
           disabled={challenge.language !== language}
         />
+        {challenge.source !== "curated" && (
+          <p className="text-xs text-muted-foreground">{t(`studio.source.${challenge.source}`)}</p>
+        )}
 
         {(initialStatus === "solved" || initialStatus === "revealed") && !result && !revealed && (
           <p className="flex items-start gap-2 rounded-2xl bg-muted p-3 text-sm text-muted-foreground">

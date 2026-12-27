@@ -6,11 +6,13 @@ These are experimental learning indicators, not validated measures. See docs/sco
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
 TRANSFER_WEIGHTS = {"practical": 0.5, "unfamiliar": 0.3, "reasoning": 0.2}
 MIN_EVIDENCE = 3
 PRACTICAL_CONTEXTS = ("familiar", "unfamiliar")
+# The same question (or the same generated story setting) counts once per window.
+EVIDENCE_WINDOW = timedelta(hours=12)
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,10 @@ class RoundRecord:
     difficulty: int = 1
     started_at: datetime = datetime.min
     last_attempt_at: datetime | None = None
+    # Groups evidence; generated challenges share a key per story setting.
+    evidence_key: str = ""
+    context_key: str = ""
+    reasoning_score: int | None = None
 
     @property
     def is_evidence(self) -> bool:
@@ -35,7 +41,9 @@ class RoundRecord:
 
     @property
     def independent(self) -> bool:
-        return bool(self.first_correct) and not self.first_assisted
+        return bool(self.first_correct) and not self.first_assisted and (
+            self.reasoning_score is None or self.reasoning_score >= 70
+        )
 
 
 @dataclass(frozen=True)
@@ -68,12 +76,25 @@ def _percent(values: Iterable[bool]) -> int | None:
 
 
 def latest_evidence(rounds: Iterable[RoundRecord]) -> list[RoundRecord]:
-    """The most recent evidence round for each challenge."""
-    latest: dict[str, RoundRecord] = {}
+    """One evidence round per key: the latest that is at least a window after the previous one."""
+    accepted: dict[str, RoundRecord] = {}
     for record in sorted(rounds, key=lambda r: r.started_at):
-        if record.is_evidence:
-            latest[record.challenge_id] = record
-    return list(latest.values())
+        if not record.is_evidence:
+            continue
+        key = record.evidence_key or record.challenge_id
+        previous = accepted.get(key)
+        if previous is None or record.started_at - previous.started_at >= EVIDENCE_WINDOW:
+            accepted[key] = record
+    return list(accepted.values())
+
+
+def _reasoning_quality(evidence: Iterable[RoundRecord]) -> int | None:
+    scores = [
+        r.reasoning_score if r.reasoning_score is not None else 100 * r.reasoning_correct
+        for r in evidence
+        if r.reasoning_score is not None or r.reasoning_correct is not None
+    ]
+    return round(sum(scores) / len(scores)) if scores else None
 
 
 def transfer_score(practical: int | None, unfamiliar: int | None, reasoning: int | None) -> int | None:
@@ -100,13 +121,22 @@ def concept_mastery(concept_id: str, rounds: Iterable[RoundRecord]) -> ConceptMa
     academic = _percent(r.independent for r in by_context["academic"])
     practical = _percent(r.independent for r in practical_rounds)
     unfamiliar = _percent(r.independent for r in by_context["unfamiliar"])
-    reasoning = _percent(r.reasoning_correct for r in evidence if r.reasoning_correct is not None)
+    reasoning = _reasoning_quality(evidence)
+    # One explanation must never stand in for an entire generated journey.
+    explained = [r for r in evidence if r.independent and r.reasoning_correct]
+    needs_method = any(r.evidence_key.startswith("gen:") for r in evidence) and (
+        len({r.context_key or r.context_type for r in explained}) < 2
+        or not any(r.context_type == "unfamiliar" for r in explained)
+    )
 
     missing = [
         name
         for name, value in (("practical", practical), ("unfamiliar", unfamiliar), ("reasoning", reasoning))
         if value is None
     ]
+    if needs_method:
+        missing = [name for name in missing if name != "reasoning"]
+        missing.append("transfer_methods")
     if len(evidence) < MIN_EVIDENCE:
         missing.append("more_attempts")
     score = None if missing else transfer_score(practical, unfamiliar, reasoning)
@@ -130,7 +160,7 @@ def concept_mastery(concept_id: str, rounds: Iterable[RoundRecord]) -> ConceptMa
         successful_attempts=correct,
         failed_attempts=attempts - correct,
         hint_dependency=_percent(r.hints_used > 0 for r in evidence),
-        context_diversity=len({r.context_type for r in evidence}),
+        context_diversity=len({r.context_key or r.context_type for r in evidence}),
         difficulty_level=_next_difficulty(evidence),
         last_practiced=max(practiced) if practiced else None,
         misconceptions=dict(Counter(code for code, _ in mixups)),

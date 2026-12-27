@@ -30,10 +30,10 @@ def test_requests_without_a_valid_token_are_rejected(client):
         assert client.get(f"{API}{path}", headers={"Authorization": "Bearer nope"}).status_code == 401
 
 
-def test_students_only_see_their_own_data(client, student):
+def test_students_only_see_their_own_data(client, student, enrollment):
     attempt(client, student, "unit-rates-f", "80")
     client.put(f"{API}/discoveries/unit-rates-f/save", headers=student)
-    other = {"Authorization": f"Bearer {client.post(f'{API}/onboarding', json={'demo': True}).json()['token']}"}
+    other = {"Authorization": f"Bearer {client.post(f'{API}/onboarding', json=enrollment).json()['token']}"}
     assert growth(client, other)["overall"]["evidence_count"] == 0
     assert client.get(f"{API}/discoveries/saved", headers=other).json() == []
 
@@ -160,11 +160,10 @@ def test_missions_are_verified_deterministically(client, student):
     assert next(m for m in missions if m["id"] == "notebook-diagonal")["status"] == "verified"
 
 
-def test_sample_growth_is_labelled_and_separate(client, student):
-    sample = client.get(f"{API}/growth/sample", headers=student).json()
-    assert sample["sample"] and sample["overall"]["transfer_score"] is not None
-    assert growth(client, student)["sample"] is False
-    assert growth(client, student)["overall"]["evidence_count"] == 0
+def test_only_actual_growth_is_served(client, student):
+    assert client.get(f"{API}/growth/sample", headers=student).status_code == 404
+    assert client.post(f"{API}/onboarding", json={"demo": True}).status_code == 422
+    assert growth(client, student)["concepts"] == []
 
 
 def test_text_discovery_matches_objects_in_any_language(client, student):

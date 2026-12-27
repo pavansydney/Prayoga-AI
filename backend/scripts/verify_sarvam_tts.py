@@ -8,14 +8,14 @@ import sys
 
 from app.content.catalog import CHALLENGE_BY_ID
 from app.content.schema import LANGUAGES
-from app.services.sarvam_tts import MODEL, SPEAKERS, TTS_URL, SpeechError, get_tts_service
+from app.services.sarvam_tts import SPEAKERS, TTS_URL, SpeechError, get_tts_service
 
 
 def main() -> int:
     challenge = CHALLENGE_BY_ID["unit-rates-f"]
     service = get_tts_service()
     failures = 0
-    print(f"POST {TTS_URL}  model={MODEL}")
+    print(f"POST {TTS_URL}  model={service.model}")
     for language in LANGUAGES:
         text = f"{challenge.context.get(language)} {challenge.question.get(language)}"
         try:

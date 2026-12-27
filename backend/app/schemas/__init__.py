@@ -27,14 +27,11 @@ class ProfileInput(BaseModel):
 
 
 class OnboardingInput(BaseModel):
-    demo: bool = False
-    language: Language = "en-IN"
-    profile: ProfileInput | None = None
+    profile: ProfileInput
 
 
 class ProfileOut(ProfileInput):
     id: str
-    is_demo: bool
 
 
 class SessionOut(BaseModel):
@@ -57,6 +54,12 @@ class SliderOut(BaseModel):
     max: float
     step: float
     start: float
+
+
+class Given(BaseModel):
+    key: str
+    label: str
+    value: str
 
 
 class ChallengeOut(BaseModel):
@@ -84,6 +87,9 @@ class ChallengeOut(BaseModel):
     status: Literal["new", "in_progress", "solved", "revealed"]
     saved: bool
     reasons: list[str] = []
+    source: Literal["curated", "ai", "template"] = "curated"
+    context_key: str | None = None
+    givens: list[Given] = []
 
 
 class FeedOut(BaseModel):
@@ -230,7 +236,6 @@ class DayActivity(BaseModel):
 
 
 class GrowthOut(BaseModel):
-    sample: bool
     overall: Overall
     concepts_explored: int
     missions_completed: int

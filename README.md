@@ -1,6 +1,6 @@
 ---
 title: PRAYOGA AI
-description: Experiential learning web app with Sarvam Bulbul read-aloud in Telugu, Hindi and English
+description: Voice-first experiential learning app using Sarvam 105B, Saaras, Bulbul, Translate and Document AI in Telugu, Hindi and English
 ---
 
 # PRAYOGA AI
@@ -11,9 +11,39 @@ A web app for students in Classes 5 to 10 that connects school concepts to every
 situations, then checks whether the student can apply the same idea somewhere new. It works
 in English, Telugu and Hindi.
 
-This is a hackathon prototype that runs locally. It is not deployed. Its only AI
-integration is **Sarvam Bulbul text to speech**; questions, translations and answer checking
-are written into the code.
+**Sarvam Year-End Hackathon · Learn a New Skill · Dvaya Labs**
+
+Can you recognize the same division problem on a receipt, a cricket scoreboard and a data plan?
+Start **Ask PRAYOGA → One idea, five challenges**. Explain how you solved each problem.
+A correct guess prompts another question. Growth separates the method you verified
+independently from work that needed help.
+
+**Use your own numbers.** In Scan, crop a single receipt line showing multiple identical
+items. Hide all personal details. After you explicitly send the crop, Sarvam Document AI
+extracts quantity and line total. Check both values, then generate a new unit-price exercise.
+The story may use a different item. Only confirmed numbers enter the maths problem.
+
+The app runs locally. It has no hosted instance yet. AI features require backend credentials.
+[Setup](#setup) · [Verification notes](docs/day3-demo.md) · [Scoring](docs/scoring-methodology.md)
+
+**For evaluators:** see [Sarvam AI Integrations](#sarvam-ai-integrations) for endpoints, source
+files, sample requests and reproduction steps.
+
+## Ask PRAYOGA
+
+Say what you want to learn, for example "క్రికెట్ తో నాకు గణితం నేర్పించు" (teach me maths
+with cricket). PRAYOGA then:
+
+1. transcribes your speech with Saaras, lets you edit it, then identifies the idea and setting with Sarvam 105B
+2. picks numbers, computes the answer and asks Sarvam 105B to tell the story in your language
+3. reads the question aloud (Bulbul) and takes a spoken or typed answer
+4. gives hints for a wrong answer and asks how you worked it out for a right one
+5. moves the same idea to a new setting, such as from cricket strike rate to a shop discount
+
+If generation fails validation, the learner sees an error and can retry. No substitute
+challenge is created. Discover retains its authored exercises and simulations. A language
+switch can show localized blueprint wording for the same values. **Read in another language**
+makes an explicit Sarvam Translate call and displays the result beside the original.
 
 ## Product Demonstration
 
@@ -55,65 +85,247 @@ flowchart TD
     E -->|returned through the backend| F["Student Audio Playback"]
 ```
 
+## Sarvam AI Integrations
+
+PRAYOGA uses five Sarvam AI products. The FastAPI backend calls Sarvam's REST APIs directly
+with [HTTPX](https://www.python-httpx.org/); the Sarvam SDK is not used. The API key is read
+from `backend/.env` and sent as the `api-subscription-key` header, so it never reaches the
+browser.
+
+| Official product | Model identifier  | REST endpoint                                    | Live status          |
+|------------------|-------------------|--------------------------------------------------|----------------------|
+| Sarvam 105B      | `sarvam-105b`     | `POST https://api.sarvam.ai/v2/chat/completions` | Verified 27 Dec 2026 |
+| Saaras v4        | `saaras:v4`       | `POST https://api.sarvam.ai/speech-to-text`      | Verified 27 Dec 2026 |
+| Bulbul v4 Flash  | `bulbul:v4-flash` | `POST https://api.sarvam.ai/text-to-speech`      | Verified 27 Dec 2026 |
+| Sarvam Translate | `sarvam-translate:v1` | `POST https://api.sarvam.ai/translate` | EN → TE verified |
+| Document AI | Sarvam Vision | `POST https://api.sarvam.ai/doc-ai/v1/job/extract` | Numeric extraction verified |
+
+Verification used real provider requests with synthetic test inputs on 27 December. Recognition
+of children speaking in noisy rooms and translation quality across all targets remain unverified.
+The full interface supports English, Telugu and Hindi. Additional languages are reading aids only.
+
+* [Document AI implementation](backend/app/api/v1/documents.py) submits the cropped PNG,
+  polls status and reads structured results. No raw photo or full receipt is stored by PRAYOGA.
+* [Translate implementation](backend/app/services/ai/translation.py) rejects changed quantities.
+* [Studio](backend/app/api/v1/studio.py) coordinates assessment, correction and transfer.
+
+### How the spoken lesson works
+
+```mermaid
+sequenceDiagram
+    actor S as Student
+    participant P as PRAYOGA (Next.js + FastAPI)
+    participant A as Saaras v4
+    participant L as Sarvam 105B
+    participant B as Bulbul v4 Flash
+    S->>P: Speaks what they want to learn
+    P->>A: WAV recording
+    A-->>P: Transcript
+    P->>L: Which maths idea and setting?
+    L-->>P: Concept and setting
+    Note over P: Server picks numbers and computes the answer
+    P->>L: Tell this problem as a story
+    L-->>P: Story as JSON
+    P->>L: Read the quantities back
+    L-->>P: Quantities, which must match
+    P->>B: Question text
+    B-->>P: MP3 audio
+    P-->>S: Question on screen and read aloud
+    S->>P: Speaks an answer, then explains it
+    P->>A: WAV recording
+    A-->>P: Transcript
+    Note over P: Code decides whether the answer is correct
+    P->>L: Judge the explanation
+    L-->>P: Status, score and feedback
+    P->>B: Feedback text, when the student taps Listen
+    B-->>P: MP3 audio
+    P-->>S: Feedback, then the same idea in a new setting
+```
+
+The samples below come from real calls made through PRAYOGA's own code on 27 December 2026.
+Keys and request IDs are replaced with placeholders, and long values are shortened.
+
+### Sarvam 105B
+
+| Item     | Detail |
+|----------|--------|
+| Purpose  | Understands the request, tells the server's problem as a story, reads its quantities back and judges explanations |
+| Code     | [llm.py](backend/app/services/ai/llm.py) (API call), [intent.py](backend/app/services/studio/intent.py), [generator.py](backend/app/services/studio/generator.py), [tutor.py](backend/app/services/studio/tutor.py) |
+| Guards   | Strict JSON schema; code computes the answer and correctness; invalid stories are retried, then rejected |
+| Docs     | [Chat completions](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) |
+
+Request (story generation, shortened):
+
+```json
+{
+  "model": "sarvam-105b",
+  "messages": [
+    {"role": "system", "content": "You write maths word problems for Indian school students aged 10 to 15. Write only in Telugu, in Telugu script. ... never give or compute the answer; ..."},
+    {"role": "user", "content": "Class 7. ... Setting: cricket.\nQuantities: runs scored by the batter = 10; balls faced by the batter = 20\n..."}
+  ],
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {"name": "Narrative", "strict": true, "schema": {"...": "title, story, question, hint1, hint2"}}
+  },
+  "temperature": 0.6,
+  "max_tokens": 900,
+  "reasoning_effort": null
+}
+```
+
+Response (shortened):
+
+```json
+{
+  "id": "<request-id>",
+  "model": "sarvam-105b",
+  "choices": [{
+    "finish_reason": "stop",
+    "message": {"role": "assistant", "content": "{\"title\": \"క్రికెట్ పరుగుల లెక్క\", \"story\": \"స్కూల్ మ్యాచ్‌లో ఒక బ్యాటర్ 20 బంతులను ఎదుర్కొని 10 పరుగులు చేశాడు.\", \"question\": \"బ్యాటర్ స్ట్రైక్ రేట్ ఎంత?\", ...}"}
+  }],
+  "usage": {"prompt_tokens": 263, "completion_tokens": 108}
+}
+```
+
+### Saaras v4
+
+| Item     | Detail |
+|----------|--------|
+| Purpose  | Turns spoken requests, answers and explanations into text in Telugu, Hindi or English |
+| Code     | [stt.py](backend/app/services/ai/stt.py) (API call), [voice.py](backend/app/api/v1/voice.py) (`/voice/transcribe`), [use-recorder.ts](frontend/src/features/studio/use-recorder.ts) (16 kHz WAV) |
+| Guards   | Server checks the real audio length (20 seconds at most) and size; recordings are not stored |
+| Docs     | [Speech to text](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) |
+
+Request (multipart form):
+
+```text
+POST https://api.sarvam.ai/speech-to-text
+api-subscription-key: <SARVAM_API_KEY>
+Content-Type: multipart/form-data
+
+file=answer.wav        (16 kHz mono WAV)
+model=saaras:v4
+mode=transcribe
+language_code=te-IN
+```
+
+Response for a recording of "నా సమాధానం నూట ఇరవై ఐదు" (my answer is one hundred and twenty
+five). PRAYOGA reads the number 125 from the transcript.
+
+```json
+{
+  "request_id": "<request-id>",
+  "transcript": "నా సమాధానం 125.",
+  "language_code": "te-IN"
+}
+```
+
+### Bulbul v4 Flash
+
+| Item     | Detail |
+|----------|--------|
+| Purpose  | Reads questions, hints, explanations and tutor feedback aloud |
+| Code     | [sarvam_tts.py](backend/app/services/sarvam_tts.py) (API call), [voice.py](backend/app/api/v1/voice.py) (`/voice/synthesize`), [speak-button.tsx](frontend/src/features/challenge/speak-button.tsx) |
+| Voices   | `kavitha_te_narration` (Telugu), `ritu_hi_edtech` (Hindi), `ritu_en_edtech` (English) |
+| Guards   | Reads only server-held content; no browser-voice or recorded fallback; audio cached in memory |
+| Docs     | [Text to speech](https://docs.sarvam.ai/api-reference/text-to-speech/convert) |
+
+Request:
+
+```json
+{
+  "text": "స్కూల్ మ్యాచ్‌లో ఒక బ్యాటర్ 20 బంతులను ఎదుర్కొని 10 పరుగులు చేశాడు. బ్యాటర్ స్ట్రైక్ రేట్ ఎంత?",
+  "language_code": "te-IN",
+  "model": "bulbul:v4-flash",
+  "speaker": "kavitha_te_narration",
+  "pace": 1.15,
+  "output_audio_codec": "mp3",
+  "enable_preprocessing": true
+}
+```
+
+Response:
+
+```json
+{
+  "request_id": "<request-id>",
+  "audios": ["<base64 MP3, about 150,000 characters>"]
+}
+```
+
+### Reproduce the integrations
+
+You need your own Sarvam API key with credits.
+
+1. Follow [Setup](#setup) and start both servers.
+2. Open <http://localhost:3000>, create a learner profile, pick a language and open
+   **Ask PRAYOGA**.
+3. Work through the steps below. The backend terminal prints one line per successful call,
+   with Sarvam's request ID.
+
+| In the app                          | Service                | Backend log line                           |
+|-------------------------------------|------------------------|--------------------------------------------|
+| Tap the mic and ask for a topic     | Saaras, Sarvam 105B    | `Sarvam STT ok`, `feature=understand_intent` |
+| The challenge appears               | Sarvam 105B            | `feature=generate_challenge`, `feature=verify_quantities` |
+| The question reads itself aloud     | Bulbul                 | `Sarvam TTS ok`                            |
+| Say your answer                     | Saaras                 | `Sarvam STT ok`                            |
+| After a right answer, explain it    | Saaras, Sarvam 105B    | `Sarvam STT ok`, `feature=evaluate_reasoning` |
+
+Typing instead of speaking skips Saaras. To check Bulbul alone without a browser, run this from
+`backend`. It makes three real calls:
+
+```powershell
+.venv\Scripts\python -m scripts.verify_sarvam_tts
+```
+
+Rate limits, error codes and validation rules are in
+[Sarvam integration notes](docs/sarvam-integration.md).
+
 ## What works
 
-* **Onboarding:** language, class, interests and goals with an optional warm-up, or a
-  one-tap fictional demo student
+* **Onboarding:** language, class, interests and goals with an optional warm-up
+* **Ask PRAYOGA:** spoken or typed requests, personalized challenges, spoken answers,
+  reasoning feedback, adaptive hints and transfer to a new setting with a concept journey
 * **Challenges:** 40 curated questions across 12 concepts in maths, physics and everyday
   science, with multiple-choice, numeric, slider and prediction formats, hints and a "why"
-  check
-* **Listen button:** reads the question card aloud with a Sarvam voice
+  check, plus generated questions from 13 maths templates
+* **Listen button:** reads questions, hints, explanations and tutor feedback aloud
 * **Discovery feed:** ordered by a weighted formula, with a stopping point after five cards
-* **Growth:** an experimental knowledge transfer score, charts, a mastery map and a sample
-  view clearly labelled as fictional
-* **Scan:** choose one of ten demo objects or a sample receipt, or describe an object
-  (keyword match). A photo can be previewed on the device but is not recognized or uploaded
+* **Growth:** personal history, charts and experimental knowledge transfer indicators
+* **Scan:** real receipt extraction plus an object index and multilingual keyword search
 * **Missions:** six safe activities; numeric submissions are checked by rules
 * **Profile:** language switching, light and dark themes, data deletion
 
 ## Not implemented
 
-AI question generation, AI translation, image or receipt recognition, spoken answers,
-lessons from textbook pages, community and family challenges, parent insights, real user
-accounts and deployment. The Telugu and Hindi text has not yet been reviewed by native
-speakers. Progress is tracked in [TASKS.md](TASKS.md).
+General-purpose object recognition, lessons from
+textbook pages, community and family challenges, parent insights, real user accounts and
+deployment. The Telugu and Hindi text has not yet been reviewed by native speakers.
+Progress is tracked in [TASKS.md](TASKS.md).
 
 ## Architecture
 
 ```text
-Browser
+Browser (records 16 kHz WAV; never sees the API key)
   -> Next.js (App Router, TypeScript, Tailwind, shadcn/ui)
        rewrites /api/* to the backend
   -> FastAPI
-       engines/   deterministic answer checking, scoring, recommendations
-       content/   validated trilingual questions, objects and missions
-       services/  learning records and Sarvam text to speech
+       engines/   deterministic answer checking, scoring, narrative and audio checks
+       content/   trilingual questions, objects, missions and problem templates
+       services/  Sarvam 105B, Saaras and Bulbul clients, tutor, generator, usage limits
   -> SQLite (PostgreSQL supported by configuration, untested)
 ```
 
-* Learning content is versioned code; the database stores only student activity.
+* The database stores student activity, generated challenges and a usage ledger with no
+  prompts, transcripts or audio.
 * Answer keys stay on the server until the student solves a question or asks to see them.
-* Sessions are random bearer tokens, stored only as hashes. Only a nickname is collected.
-
-## Sarvam integration
-
-| Item     | Value |
-|----------|-------|
-| Product  | Text to speech |
-| Model    | `bulbul:v4-flash` |
-| Endpoint | `POST https://api.sarvam.ai/text-to-speech` |
-| Voices   | `kavitha_te_narration`, `ritu_hi_edtech`, `ritu_en_edtech` |
-
-The browser sends the card's text to `POST /api/v1/voice/synthesize`. The backend adds the
-API key, calls Sarvam and returns MP3 audio, so the key never reaches the browser. There is
-no browser-voice or recorded fallback: a missing key or failed request shows an error.
-Successful audio is cached in memory. Details are in
-[Sarvam integration](docs/sarvam-integration.md).
+* Bearer tokens are hashed on the server and kept in browser storage. Profiles include nickname, class, interests, language and goals.
 
 ## Setup
 
 You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/), Node.js 20.9 or later, and
-a Sarvam API key for the Listen button.
+a Sarvam API key for voice and AI stories. Without a key the app still runs with curated
+questions in Discover.
 
 ### 1. Backend
 
@@ -147,7 +359,7 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:3000> and choose **Explore the demo**.
+Open <http://localhost:3000> and create a learner profile.
 
 ### 3. Verify Sarvam (optional)
 
@@ -163,10 +375,13 @@ See [.env.example](.env.example).
 
 | Variable         | Where    | Purpose                                                  |
 |------------------|----------|----------------------------------------------------------|
-| `SARVAM_API_KEY` | backend  | Sarvam text to speech                                    |
+| `SARVAM_API_KEY` | backend  | All Sarvam calls                                         |
+| `AI_*`           | backend  | Feature flags, timeouts and credit limits                |
 | `DATABASE_URL`   | backend  | PostgreSQL URL; empty means SQLite                       |
 | `CORS_ORIGINS`   | backend  | Only needed if a browser calls the API directly          |
 | `BACKEND_URL`    | frontend | Proxy target for `/api/*`; set it before `npm run build` |
+
+Microphone access needs `localhost` or HTTPS.
 
 PostgreSQL also needs `uv pip install "psycopg[binary]" --python .venv`.
 
@@ -185,9 +400,10 @@ npm run build
 
 ## Before any public deployment
 
-The speech endpoint has no rate limit or spending cap, and anyone can start a demo session,
-so a public instance could drain your Sarvam credits. Real child accounts would also need
-parental consent, proper authentication and session expiry.
+AI calls have per-session and application-wide limits, but anyone can start a new
+session, so a public instance could still use up the daily allowance. The limits are not a
+billing cap. Real child accounts would also need parental consent, proper authentication and
+session expiry.
 
 ## Documentation
 
@@ -195,4 +411,5 @@ parental consent, proper authentication and session expiry.
 * [API contracts](docs/api-contracts.md)
 * [Scoring methodology](docs/scoring-methodology.md)
 * [Sarvam integration](docs/sarvam-integration.md)
-* [Demo script](docs/demo-script.md)
+* [Day 3 demo script](docs/day3-demo.md)
+* [Day 2 demo script](docs/demo-script.md)

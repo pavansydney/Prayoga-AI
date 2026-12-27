@@ -1,11 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Compass, Flag, ScanLine, ShoppingBasket } from "lucide-react";
+import { ChevronRight, Compass, Flag, Mic, ScanLine } from "lucide-react";
 import Link from "next/link";
 import { ConceptArt } from "@/components/illustrations/concept-art";
 import { ErrorState, LoadingCards } from "@/components/layout/states";
-import { buttonVariants } from "@/components/ui/button";
 import { useI18n } from "@/hooks/use-i18n";
 import { useProfile } from "@/hooks/use-session";
 import { cn } from "@/lib/utils";
@@ -31,15 +30,16 @@ export default function HomePage() {
         <p className="text-muted-foreground">{t("home.subtitle")}</p>
       </div>
 
-      <section className="relative overflow-hidden rounded-3xl bg-navy p-6 text-white">
-        <ShoppingBasket className="absolute -right-4 -bottom-4 size-32 text-white/10" aria-hidden="true" />
-        <h2 className="max-w-sm text-xl font-bold">{t("home.demoTitle")}</h2>
-        <p className="mt-2 max-w-sm text-sm text-slate-300">{t("home.demoText")}</p>
-        <Link href="/challenge/unit-rates-f" className={cn(buttonVariants(), "mt-4 h-11 rounded-full bg-orange px-6 font-bold text-navy hover:bg-orange/90")}>
-          {t("home.demoCta")}
-          <ChevronRight aria-hidden="true" />
-        </Link>
-      </section>
+      <Link href="/ask" className="surface flex items-center gap-4 border-2 border-orange/40 p-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-orange text-navy">
+          <Mic className="size-6" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">{t("nav.ask")}</span>
+          <span className="block text-sm text-muted-foreground">{t("studio.subtitle")}</span>
+        </span>
+        <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Link>
 
       <ul className="grid grid-cols-3 gap-3">
         {shortcuts.map(({ href, key, icon: Icon, tint }) => (

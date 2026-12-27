@@ -1,0 +1,106 @@
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.content.schema import Interest, Language, Subject
+from app.schemas import ChallengeOut
+from app.services.studio.intent import Concept, Context
+
+
+class AskInput(BaseModel):
+    text: str = Field(min_length=2, max_length=300)
+
+
+class AskOut(BaseModel):
+    concept: str | None
+    context: str | None
+    source: Literal["ai", "rules"]
+    ai_error: str | None = None
+
+
+class ReceiptLine(BaseModel):
+    total: float = Field(gt=0, le=100000, allow_inf_nan=False)
+    count: int = Field(ge=2, le=1000)
+
+
+class GenerateInput(BaseModel):
+    receipt: ReceiptLine | None = None
+    concept: Concept | None = None
+    context: Context | None = None
+    difficulty: Literal["easy", "medium", "hard"] | None = None
+    language: Language | None = None
+    grade: int | None = Field(default=None, ge=5, le=10)
+    # Accepted for API compatibility; personalization uses the stored profile.
+    subject: Subject | None = None
+    interests: list[Interest] | None = Field(default=None, max_length=11)
+
+
+class JourneyStep(BaseModel):
+    context: str
+    title: str
+    status: Literal["new", "tried", "solved"]
+    current: bool = False
+    method: Literal["independent", "assisted", "unchecked"] | None = None
+
+
+class Journey(BaseModel):
+    concept_id: str
+    concept: str
+    steps: list[JourneyStep]
+
+
+class StudioChallengeOut(BaseModel):
+    challenge: ChallengeOut
+    journey: Journey
+    ai_error: str | None = None
+
+
+class EvaluateInput(BaseModel):
+    answer: str | None = Field(default=None, max_length=200)
+    explanation: str | None = Field(default=None, max_length=600)
+
+
+class EvaluateOut(BaseModel):
+    answer_correct: bool | None
+    reasoning_status: Literal[
+        "verified", "partially_correct", "misconception_detected", "insufficient_evidence", "unclear"
+    ]
+    reasoning_score: int | None
+    identified_misconception: str | None
+    feedback: str
+    next_action: Literal["clarify_answer", "retry_with_hint", "explain_reasoning", "transfer_challenge"]
+    hint_required: bool
+    answer_heard: float | None = None
+    hints: list[str] = []
+    explanation: str | None = None
+    feedback_source: Literal["ai", "rules"] = "rules"
+    ai_error: str | None = None
+
+
+class TranscriptOut(BaseModel):
+    transcript: str
+    language: str | None
+    number: float | None
+    ambiguous: bool
+
+
+class ServiceUsage(BaseModel):
+    used: int
+    limit: int
+
+
+class TranslationInput(BaseModel):
+    source: Language
+    target: Literal["en-IN", "te-IN", "hi-IN", "ta-IN", "kn-IN", "ml-IN", "bn-IN", "mr-IN", "gu-IN", "pa-IN", "or-IN"]
+
+
+class AIStatusOut(BaseModel):
+    translation: bool
+    key_present: bool
+    generation: bool
+    voice_input: bool
+    llm_model: str
+    stt_model: str
+    tts_model: str
+    max_recording_seconds: float
+    usage_last_24h: dict[str, ServiceUsage]

@@ -1,18 +1,16 @@
 """Learning rounds: attempts, hints, reveals and reasoning checks, scoped to one student profile."""
 
-from datetime import timedelta
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.content.catalog import CHALLENGE_BY_ID
 from app.content.schema import Challenge
 from app.engines.evaluation import Evaluation, evaluate
-from app.engines.scoring import RoundRecord
-from app.models import ChallengeAttempt, ChallengeRound, utcnow
+from app.engines.scoring import EVIDENCE_WINDOW, RoundRecord
+from app.models import ChallengeAttempt, ChallengeRound, GeneratedChallenge, utcnow
 
 # A resolved challenge only counts as new evidence again after this gap (spaced revision).
-NEW_ROUND_AFTER = timedelta(hours=12)
+NEW_ROUND_AFTER = EVIDENCE_WINDOW
 
 
 class LearningStateError(Exception):
@@ -121,15 +119,38 @@ def answer_reasoning(db: Session, profile_id: str, challenge: Challenge, option_
     return record.reasoning_correct
 
 
+def record_reasoning(
+    db: Session, record: ChallengeRound, status: str, score: int | None, explanation: str
+) -> None:
+    """Store the first judged explanation of a solved round, unless the answer was seen first."""
+    if (
+        not explanation
+        or score is None
+        or record.solved_at is None
+        or record.reasoning_score is not None
+        or record.reasoning_correct is not None
+        or record.revealed_at is not None
+    ):
+        return
+    record.reasoning_score = score
+    record.reasoning_correct = status == "verified"
+    db.commit()
+
+
 def round_records(db: Session, profile_id: str) -> list[RoundRecord]:
     attempts: dict[str, list[ChallengeAttempt]] = {}
     for attempt in db.scalars(select(ChallengeAttempt).where(ChallengeAttempt.profile_id == profile_id)):
         attempts.setdefault(attempt.round_id, []).append(attempt)
 
+    generated = {
+        g.id: g
+        for g in db.scalars(select(GeneratedChallenge).where(GeneratedChallenge.profile_id == profile_id))
+    }
     records = []
     for row in db.scalars(select(ChallengeRound).where(ChallengeRound.profile_id == profile_id)):
         challenge = CHALLENGE_BY_ID.get(row.challenge_id)
-        if challenge is None:
+        ai = generated.get(row.challenge_id)
+        if challenge is None and ai is None:
             continue
         own = attempts.get(row.id, [])
         records.append(
@@ -143,10 +164,13 @@ def round_records(db: Session, profile_id: str) -> list[RoundRecord]:
                 attempts_count=row.attempts_count,
                 correct_attempts=sum(a.is_correct for a in own),
                 reasoning_correct=row.reasoning_correct,
+                reasoning_score=row.reasoning_score,
                 misconceptions=tuple(a.misconception for a in own if a.misconception),
-                difficulty=challenge.difficulty,
+                difficulty=challenge.difficulty if challenge else ai.difficulty,
                 started_at=row.created_at,
                 last_attempt_at=row.last_attempt_at,
+                context_key=ai.context_key if ai else "",
+                evidence_key=f"gen:{ai.concept_id}:{ai.context_key}" if ai else "",
             )
         )
     return records

@@ -13,11 +13,11 @@ description: Development progress by phase
 - [x] Deterministic evaluation, unit conversion, hints, reveal, reasoning checks
 - [x] Knowledge transfer scoring and weighted recommendation engine
 - [x] Design system, light and dark themes, reduced motion, Indic fonts
-- [x] Demo and custom onboarding with optional warm-up
+- [x] Learner onboarding with optional warm-up
 - [x] Responsive navigation, discovery feed with a five-card stopping point
-- [x] Scan: demo objects and receipt, text description, on-device photo preview
+- [x] Scan: receipt extraction with confirmation, object index and text search
 - [x] Six safe missions with deterministic verification
-- [x] Growth dashboard: radar, weekly activity, heatmap, comparison, labelled sample
+- [x] Growth dashboard: radar, weekly activity, heatmap, comparison using actual activity
 - [x] Profile editing, language switching, data deletion
 - [x] Backend tests, lint, type check, production build, browser walkthrough
 
@@ -26,8 +26,21 @@ description: Development progress by phase
 - [x] Backend service and `POST /api/v1/voice/synthesize` using `bulbul:v4-flash`
 - [x] Listen button on challenge cards in Telugu, Hindi and English
 - [x] Verified with real Sarvam calls in all three languages
-- [ ] Record the 15-second demonstration ([demo script](docs/demo-script.md))
+- [x] Record the 15-second demonstration ([demo script](docs/demo-script.md))
 - [ ] Native-speaker check of pronunciation and pace
+
+## Day 3: Ask PRAYOGA (complete, awaiting review)
+
+- [x] Usage ledger with per-session, per-minute and daily limits
+- [x] Sarvam 105B request understanding and story generation with deterministic checks
+- [x] Saaras voice input for requests, answers and explanations
+- [x] Reasoning feedback, adaptive hints and reasoning scores
+- [x] Cross-context transfer and concept journey
+- [x] Listen button limited to server content
+- [x] Tests, lint, build, migration check and a live browser journey
+- [ ] Try voice input with a real student and microphone
+- [ ] Native-speaker check of generated Telugu and Hindi stories and tutor feedback
+- [ ] Record the Day 3 demonstration ([demo script](docs/day3-demo.md))
 
 ## Before the demo
 
@@ -36,12 +49,8 @@ description: Development progress by phase
 
 ## Phase 2: more Sarvam AI (next)
 
-- [ ] Speech-to-text answers with transcript correction (demo journey step 5)
-- [ ] Rate limit, credit cap and `ai_usage_logs` for Sarvam calls
-- [ ] Socratic hints and reasoning feedback from the LLM, validated by Pydantic
-- [ ] Translation service and `POST /api/v1/translate`
-- [ ] Vision provider and `POST /api/v1/discover/image` with metadata stripping
-- [ ] `POST /api/v1/challenges/generate` with deterministic numeric validation
+- [x] Reading aid via `POST /api/v1/challenges/{id}/translate`
+- [x] Document AI via `POST /api/v1/discover/receipt` with PNG metadata stripping
 
 ## Phase 3: apply and social
 

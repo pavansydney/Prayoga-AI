@@ -1,19 +1,51 @@
-from typing import Annotated
+"""Speech endpoints. Text to speech reads only server-held learning content."""
 
-from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, StringConstraints
+from typing import Literal
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app.content.schema import Language
+from app.core.config import Settings
+from app.core.database import get_db
+from app.core.errors import AIError
 from app.core.security import current_profile
+from app.engines.audio import wav_duration
+from app.engines.spoken_numbers import extract_numbers
 from app.models import StudentProfile
-from app.services.sarvam_tts import MODEL, SarvamTextToSpeechService, get_tts_service
+from app.schemas.studio import TranscriptOut
+from app.services import challenges, learning, presenter
+from app.services.ai.deps import get_ai_settings, get_stt
+from app.services.ai.stt import SarvamSTTService
+from app.services.sarvam_tts import SarvamTextToSpeechService, get_tts_service
+from app.services.usage import AIAction, single_flight
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
 
 class SynthesizeInput(BaseModel):
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+    challenge_id: str = Field(min_length=1, max_length=64)
+    part: Literal["question", "hint", "explanation", "feedback"] = "question"
+    level: int = Field(default=1, ge=1, le=5)
     language: Language
+
+
+def _speakable(db: Session, profile: StudentProfile, payload: SynthesizeInput) -> str:
+    """The text for one part, only if the student is allowed to see it."""
+    challenge, _ = challenges.find(db, profile.id, payload.challenge_id)
+    if challenge is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Challenge not found.")
+    if payload.part == "question":
+        return presenter.spoken_question(challenge, payload.language)
+    record = learning.latest_round(db, profile.id, challenge.id)
+    if payload.part == "hint" and record and payload.level <= min(record.hints_used, len(challenge.hints)):
+        return challenge.hints[payload.level - 1].get(payload.language)
+    if payload.part == "explanation" and record and (record.solved_at or record.revealed_at):
+        return challenge.explanation.get(payload.language)
+    if payload.part == "feedback" and record and record.feedback and record.feedback_language == payload.language:
+        return record.feedback
+    raise HTTPException(status.HTTP_409_CONFLICT, "That part isn't available yet.")
 
 
 @router.post(
@@ -23,15 +55,53 @@ class SynthesizeInput(BaseModel):
 )
 def synthesize(
     payload: SynthesizeInput,
-    _profile: StudentProfile = Depends(current_profile),
+    profile: StudentProfile = Depends(current_profile),
+    db: Session = Depends(get_db),
     tts: SarvamTextToSpeechService = Depends(get_tts_service),
+    settings: Settings = Depends(get_ai_settings),
 ):
-    speech = tts.synthesize(payload.text, payload.language)
+    text = _speakable(db, profile, payload)
+    with single_flight("tts", profile.id, payload.language, text):
+        if tts.is_cached(text, payload.language):
+            speech = tts.synthesize(text, payload.language)
+        else:
+            tts.require_key()
+            with AIAction(db, profile.id, settings).call("tts", payload.part, tts.model) as record:
+                record.characters = len(text)
+                speech = tts.synthesize(text, payload.language)
     headers = {
         "Cache-Control": "no-store",
-        "X-Sarvam-Model": MODEL,
+        "X-Sarvam-Model": tts.model,
         "X-Audio-Source": "cache" if speech.cached else "sarvam",
     }
     if speech.request_id:
         headers["X-Sarvam-Request-Id"] = speech.request_id
     return Response(speech.audio, media_type="audio/mpeg", headers=headers)
+
+
+@router.post("/transcribe", response_model=TranscriptOut)
+async def transcribe(
+    file: UploadFile = File(...),
+    language: Language = Form("en-IN"),
+    profile: StudentProfile = Depends(current_profile),
+    db: Session = Depends(get_db),
+    stt: SarvamSTTService = Depends(get_stt),
+    settings: Settings = Depends(get_ai_settings),
+):
+    """Transcribe a short recording. The audio is forwarded to Sarvam and not stored."""
+    if not settings.voice_input_enabled:
+        raise AIError("disabled", "Voice input is turned off.", 503)
+    max_bytes = int(min(settings.ai_max_file_size_mb, 2) * 1024 * 1024)
+    audio = await file.read(max_bytes + 1)
+    seconds = wav_duration(audio, settings.ai_max_audio_duration_seconds, max_bytes)
+    with single_flight("stt", profile.id):
+        result = await stt.transcribe(AIAction(db, profile.id, settings), audio, language, seconds)
+    if not result.text:
+        raise AIError("empty_transcript", "I couldn't hear any words. Please try again.", 422)
+    numbers = set(extract_numbers(result.text))
+    return TranscriptOut(
+        transcript=result.text,
+        language=result.language,
+        number=numbers.pop() if len(numbers) == 1 else None,
+        ambiguous=len(numbers) > 1,
+    )

@@ -70,6 +70,10 @@ class ChallengeRound(ProfileOwned, Base):
     solved_at: Mapped[datetime | None]
     revealed_at: Mapped[datetime | None]
     last_attempt_at: Mapped[datetime | None]
+    reasoning_score: Mapped[int | None]
+    # Last tutor feedback, kept so it can be read aloud.
+    feedback: Mapped[str | None] = mapped_column(String(600))
+    feedback_language: Mapped[str | None] = mapped_column(String(10))
 
 
 class ChallengeAttempt(ProfileOwned, Base):
@@ -96,3 +100,40 @@ class MissionSubmission(ProfileOwned, Base):
     mission_id: Mapped[str] = mapped_column(String(64), index=True)
     values: Mapped[dict] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(16))
+
+
+class GeneratedChallenge(ProfileOwned, Base):
+    """A personalized challenge. Numbers and answer are server-computed from a blueprint."""
+
+    __tablename__ = "generated_challenges"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    scene_id: Mapped[str] = mapped_column(String(32))
+    concept_id: Mapped[str] = mapped_column(String(64))
+    context_key: Mapped[str] = mapped_column(String(16))
+    context_type: Mapped[str] = mapped_column(String(16))
+    difficulty: Mapped[int]
+    params: Mapped[dict] = mapped_column(JSON)
+    # language -> validated LLM narrative; other languages fall back to the blueprint template.
+    narratives: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class ApiUsage(Timestamped, Base):
+    """Ledger of provider calls. Never stores prompts, transcripts or audio."""
+
+    __tablename__ = "api_usage"
+    __table_args__ = (Index("ix_usage_created", "created_at"),)
+
+    profile_id: Mapped[str] = mapped_column(String(36), index=True)
+    action_id: Mapped[str] = mapped_column(String(36))
+    provider: Mapped[str] = mapped_column(String(16), default="sarvam")
+    service: Mapped[str] = mapped_column(String(16))
+    feature: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(64))
+    duration_ms: Mapped[int | None]
+    success: Mapped[bool | None]
+    error_code: Mapped[str | None] = mapped_column(String(32))
+    prompt_tokens: Mapped[int | None]
+    completion_tokens: Mapped[int | None]
+    audio_seconds: Mapped[float | None]
+    characters: Mapped[int | None]

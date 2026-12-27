@@ -5,14 +5,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/hooks/use-i18n";
 import type { MessageKey } from "@/locales/en";
+import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/services/api";
-import type { Language } from "@/types/api";
+import type { Language, SpeechPart } from "@/types/api";
 
 const ERROR_KEYS: Record<string, MessageKey> = {
   not_configured: "speech.error.not_configured",
   invalid_key: "speech.error.invalid_key",
   no_credits: "speech.error.no_credits",
   rate_limited: "speech.error.rate_limited",
+  daily_limit: "speech.error.daily_limit",
   timeout: "speech.error.timeout",
 };
 
@@ -20,10 +22,26 @@ const ERROR_KEYS: Record<string, MessageKey> = {
 let stopActive: (() => void) | null = null;
 
 /**
- * Plays text with a Sarvam voice via the backend. There is no browser-voice fallback,
- * so any audio heard here really came from Sarvam. Remount (key) when the text changes.
+ * Plays server-held challenge text with a Sarvam voice. There is no browser-voice fallback,
+ * so any audio heard here really came from Sarvam. Remount (key) when the content changes.
  */
-export function SpeakButton({ text, language, disabled }: { text: string; language: Language; disabled?: boolean }) {
+export function SpeakButton({
+  challengeId,
+  part,
+  level = 1,
+  language,
+  disabled,
+  autoPlay,
+  compact,
+}: {
+  challengeId: string;
+  part: SpeechPart;
+  level?: number;
+  language: Language;
+  disabled?: boolean;
+  autoPlay?: boolean;
+  compact?: boolean;
+}) {
   const { t } = useI18n();
   const [status, setStatus] = useState<"idle" | "loading" | "playing">("idle");
   const [errorKey, setErrorKey] = useState<MessageKey>();
@@ -56,7 +74,7 @@ export function SpeakButton({ text, language, disabled }: { text: string; langua
     try {
       if (!player.current) {
         setStatus("loading");
-        const audio = await api.synthesize(text, language);
+        const audio = await api.synthesize({ challengeId, part, level, language });
         if (current !== ticket.current) return;
         const element = new Audio(URL.createObjectURL(audio));
         element.onended = () => setStatus("idle");
@@ -77,6 +95,17 @@ export function SpeakButton({ text, language, disabled }: { text: string; langua
     }
   };
 
+  const playRef = useRef(play);
+  useEffect(() => {
+    playRef.current = play;
+  });
+  useEffect(() => {
+    if (!autoPlay) return;
+    // Deferred so React's development double-mount does not send two requests.
+    const timer = setTimeout(() => void playRef.current(), 0);
+    return () => clearTimeout(timer);
+  }, [autoPlay]);
+
   const label = { idle: "speech.listen", loading: "speech.loading", playing: "speech.stop" } as const;
 
   return (
@@ -85,7 +114,7 @@ export function SpeakButton({ text, language, disabled }: { text: string; langua
         <Button
           type="button"
           variant={status === "playing" ? "default" : "secondary"}
-          className="h-11 rounded-full px-5 font-bold"
+          className={cn("rounded-full font-bold", compact ? "h-9 px-4 text-xs" : "h-11 px-5")}
           disabled={disabled || status === "loading"}
           aria-busy={status === "loading"}
           onClick={status === "playing" ? stop : play}

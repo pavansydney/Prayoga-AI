@@ -23,6 +23,7 @@ from app.schemas import (
     RevealOut,
     TextDiscoveryInput,
 )
+from app.services import challenges as challenge_store
 from app.services import insights, learning, presenter
 
 router = APIRouter(tags=["learning"])
@@ -32,8 +33,8 @@ CONTEXT_ORDER = ("academic", "familiar", "unfamiliar")
 DIAGNOSTIC_IDS = ("unit-rates-a", "percentages-a", "pythagoras-a", "speed-time-a")
 
 
-def _challenge(challenge_id: str) -> Challenge:
-    challenge = CHALLENGE_BY_ID.get(challenge_id)
+def _challenge(db: Session, profile: StudentProfile, challenge_id: str) -> Challenge:
+    challenge, _ = challenge_store.find(db, profile.id, challenge_id)
     if challenge is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Challenge not found.")
     return challenge
@@ -85,7 +86,7 @@ def get_challenge(
     profile: StudentProfile = Depends(current_profile),
     db: Session = Depends(get_db),
 ):
-    _challenge(challenge_id)
+    _challenge(db, profile, challenge_id)
     return insights.view(db, profile, challenge_id, insights.saved_ids(db, profile.id))
 
 
@@ -96,7 +97,7 @@ def attempt(
     profile: StudentProfile = Depends(current_profile),
     db: Session = Depends(get_db),
 ):
-    challenge = _challenge(challenge_id)
+    challenge = _challenge(db, profile, challenge_id)
     record, result = learning.submit_attempt(
         db, profile.id, challenge, payload.answer, payload.unit, payload.source
     )
@@ -120,7 +121,7 @@ def hint(
     profile: StudentProfile = Depends(current_profile),
     db: Session = Depends(get_db),
 ):
-    challenge = _challenge(challenge_id)
+    challenge = _challenge(db, profile, challenge_id)
     record = learning.use_hint(db, profile.id, challenge)
     return HintOut(
         hints=[h.get(profile.language) for h in challenge.hints[: record.hints_used]],
@@ -135,7 +136,7 @@ def reveal(
     db: Session = Depends(get_db),
 ):
     """Show the answer because the student asked for it."""
-    challenge = _challenge(challenge_id)
+    challenge = _challenge(db, profile, challenge_id)
     learning.reveal(db, profile.id, challenge)
     return RevealOut(
         answer=presenter.answer_text(challenge, profile.language),
@@ -151,7 +152,7 @@ def reasoning(
     profile: StudentProfile = Depends(current_profile),
     db: Session = Depends(get_db),
 ):
-    challenge = _challenge(challenge_id)
+    challenge = _challenge(db, profile, challenge_id)
     correct = learning.answer_reasoning(db, profile.id, challenge, payload.option_id)
     return ReasoningResult(
         correct=correct,
@@ -193,7 +194,11 @@ def saved_discoveries(profile: StudentProfile = Depends(current_profile), db: Se
         .where(SavedDiscovery.profile_id == profile.id)
         .order_by(SavedDiscovery.created_at.desc())
     ).all()
-    return [insights.view(db, profile, i, set(ids)) for i in ids if i in CHALLENGE_BY_ID]
+    return [
+        insights.view(db, profile, i, set(ids))
+        for i in ids
+        if challenge_store.find(db, profile.id, i)[0] is not None
+    ]
 
 
 @router.put("/discoveries/{challenge_id}/save", status_code=status.HTTP_204_NO_CONTENT)
@@ -202,7 +207,7 @@ def save_discovery(
     profile: StudentProfile = Depends(current_profile),
     db: Session = Depends(get_db),
 ):
-    _challenge(challenge_id)
+    _challenge(db, profile, challenge_id)
     if challenge_id not in insights.saved_ids(db, profile.id):
         db.add(SavedDiscovery(profile_id=profile.id, challenge_id=challenge_id))
         db.commit()

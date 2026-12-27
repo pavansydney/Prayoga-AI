@@ -1,0 +1,352 @@
+"use client";
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import { ArrowRight, CheckCircle2, Lightbulb, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SpeakButton } from "@/features/challenge/speak-button";
+import { aiErrorKey } from "@/features/studio/errors";
+import { Companion, Givens, JourneyStrip } from "@/features/studio/visuals";
+import { VoiceInput } from "@/features/studio/voice-input";
+import { useI18n } from "@/hooks/use-i18n";
+import { cn } from "@/lib/utils";
+import { api } from "@/services/api";
+import type { Evaluation, Language, RevealResult, StudioChallenge } from "@/types/api";
+
+interface Props {
+  data: StudioChallenge;
+  maxSeconds: number;
+  voiceEnabled: boolean;
+  translationEnabled: boolean;
+  onMove: (next: StudioChallenge) => void;
+}
+
+/** One generated challenge: listen, answer by voice or text, explain, then move the idea elsewhere. */
+export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnabled, onMove }: Props) {
+  const { t, language } = useI18n();
+  const client = useQueryClient();
+  const id = data.challenge.id;
+  const query = useQuery({
+    queryKey: ["challenge", id, language],
+    queryFn: () => api.challenge(id),
+    initialData: data.challenge.language === language ? data.challenge : undefined,
+    placeholderData: keepPreviousData,
+  });
+  const challenge = query.data ?? data.challenge;
+  const journey = useQuery({
+    queryKey: ["journey", data.journey.concept_id, language],
+    queryFn: () => api.journey(data.journey.concept_id),
+    placeholderData: keepPreviousData,
+  });
+
+  const [answer, setAnswer] = useState("");
+  const [explanation, setExplanation] = useState("");
+  const [heard, setHeard] = useState("");
+  const [result, setResult] = useState<(Evaluation & { language: Language }) | null>(null);
+  const [revealed, setRevealed] = useState<RevealResult | null>(null);
+
+  const refresh = () => {
+    client.invalidateQueries({ queryKey: ["challenge", id] });
+    client.invalidateQueries({ queryKey: ["journey"] });
+    client.invalidateQueries({ queryKey: ["growth"] });
+  };
+  const evaluate = useMutation({
+    mutationFn: (input: { answer?: string; explanation?: string }) => api.evaluate(id, input),
+    onSuccess: (evaluation) => {
+      setResult({ ...evaluation, language });
+      refresh();
+    },
+  });
+  const hint = useMutation({ mutationFn: () => api.hint(id), onSuccess: refresh });
+  const reveal = useMutation({
+    mutationFn: () => api.reveal(id),
+    onSuccess: (data) => {
+      setRevealed(data);
+      refresh();
+    },
+  });
+  const transfer = useMutation({ mutationFn: () => api.transfer(id), onSuccess: onMove });
+
+  const solved = challenge.status === "solved" || result?.answer_correct === true;
+  const gaveUp = !!revealed || challenge.status === "revealed";
+  const explaining = solved && !gaveUp && result?.next_action === "explain_reasoning";
+  const done = gaveUp || (solved && !explaining);
+  const feedback = result && result.language === language ? result : null;
+  const busy = evaluate.isPending || hint.isPending || reveal.isPending || transfer.isPending;
+  const error = evaluate.error ?? hint.error ?? reveal.error ?? transfer.error;
+  const completed = challenge.concept.id === "unit-rates" && journey.data?.steps.length === 5
+    && journey.data.steps.every((s) => s.status === "solved");
+  const explanationText = revealed?.explanation ?? feedback?.explanation;
+
+  const submit = (input: { answer?: string; explanation?: string }) => {
+    if (!evaluate.isPending) evaluate.mutate(input);
+  };
+
+  return (
+    <div className="space-y-4">
+      <article className="surface space-y-4 p-5 sm:p-6">
+        <div className="flex items-start gap-3">
+          <Companion mood={transfer.isPending || evaluate.isPending ? "thinking" : solved ? "happy" : "idle"} className="size-16 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="secondary">{challenge.concept.name}</Badge>
+              {challenge.context_key && <Badge variant="outline">{t(`studio.context.${challenge.context_key as "cricket"}`)}</Badge>}
+              <Badge variant="outline">{t(`challenge.context.${challenge.context_type}`)}</Badge>
+            </div>
+            <h2 className="mt-2 text-xl font-extrabold sm:text-2xl">{challenge.title}</h2>
+          </div>
+        </div>
+        <Givens challenge={challenge} />
+        <p className="text-muted-foreground">{challenge.context}</p>
+        <p className="text-lg font-semibold">{challenge.question}</p>
+        {translationEnabled && challenge.language === language && (
+          <ReadingAid key={language} id={id} source={language} />
+        )}
+        <SpeakButton
+          key={`${id}:${challenge.language}`}
+          challengeId={id}
+          part="question"
+          language={challenge.language}
+          disabled={challenge.language !== language}
+          autoPlay={challenge.status === "new"}
+        />
+        {challenge.source !== "curated" && (
+          <p className="text-xs text-muted-foreground">{t(`studio.source.${challenge.source}`)}</p>
+        )}
+      </article>
+
+      {!solved && !gaveUp && (
+        <section className="surface space-y-4 p-5" aria-label={t("challenge.yourAnswer")}>
+          {voiceEnabled && (
+            <VoiceInput
+              label={t("studio.sayAnswer")}
+              maxSeconds={maxSeconds}
+              disabled={busy}
+              onTranscript={(result) => {
+                setHeard(result.transcript);
+                setAnswer(result.transcript.slice(0, 200));
+              }}
+            />
+          )}
+          <form
+            className="flex gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (answer.trim()) {
+                setHeard("");
+                submit({ answer: answer.trim() });
+              }
+            }}
+          >
+            <Input
+              className="h-12 rounded-2xl text-lg"
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={200}
+              aria-label={t("challenge.yourAnswer")}
+              placeholder={t("studio.typeAnswer")}
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+            />
+            {challenge.unit && <span className="grid h-12 place-items-center rounded-2xl bg-muted px-3 font-semibold">{challenge.unit}</span>}
+            <Button type="submit" className="h-12 rounded-full px-5 font-bold" disabled={!answer.trim() || busy}>
+              {t("challenge.check")}
+            </Button>
+          </form>
+          <div className="flex flex-wrap gap-2">
+            {challenge.hints.length < challenge.hint_count && (
+              <Button type="button" variant="outline" className="h-10 rounded-full px-4" disabled={busy} onClick={() => hint.mutate()}>
+                <Lightbulb aria-hidden="true" />
+                {t("challenge.hint", { n: challenge.hint_count - challenge.hints.length })}
+              </Button>
+            )}
+            <Button type="button" variant="link" className="h-10 text-muted-foreground" disabled={busy} onClick={() => reveal.mutate()}>
+              {t("challenge.reveal")}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {heard && !done && <p className="px-2 text-sm text-muted-foreground">{t("studio.heard", { text: heard })} {t("studio.review")}</p>}
+      {evaluate.isPending && (
+        <p className="flex items-center gap-2 px-2 font-semibold text-primary">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          {t("studio.checking")}
+        </p>
+      )}
+
+      <div role="status" className="empty:hidden">
+        {feedback && !evaluate.isPending && (
+          <motion.div
+            key={evaluate.submittedAt}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className={cn(
+              "space-y-2 rounded-3xl p-4",
+              feedback.answer_correct ? "bg-success/15" : "bg-orange/15",
+            )}
+          >
+            {feedback.answer_correct !== null && (
+              <p className={cn("flex items-center gap-2 font-bold", feedback.answer_correct ? "text-success-ink" : "text-orange-ink")}>
+                {feedback.answer_correct && <CheckCircle2 className="size-5" aria-hidden="true" />}
+                {t(feedback.answer_correct ? "challenge.correct" : "challenge.notYet")}
+              </p>
+            )}
+            {feedback.next_action === "explain_reasoning" && feedback.reasoning_status !== "insufficient_evidence" && (
+              <p className="font-semibold">{t("studio.repair")}</p>
+            )}
+            {feedback.reasoning_score !== null && (
+              <p className="text-xs font-bold text-teal-ink">
+                {t(`studio.reasoning.${feedback.reasoning_status}`)} · {t("studio.score", { n: feedback.reasoning_score })}
+              </p>
+            )}
+            <p>{feedback.feedback}</p>
+            {feedback.next_action !== "clarify_answer" && (
+              <SpeakButton key={feedback.feedback} challengeId={id} part="feedback" language={feedback.language} compact />
+            )}
+            {feedback.ai_error && <p className="text-xs text-muted-foreground">{t("studio.tutorFallback")}</p>}
+          </motion.div>
+        )}
+      </div>
+
+      {challenge.hints.length > 0 && !done && !explaining && (
+        <ul className="space-y-2" aria-live="polite">
+          {challenge.hints.map((h) => (
+            <li key={h} className="flex gap-2 rounded-2xl border border-orange/30 bg-orange/10 p-3 text-sm">
+              <Lightbulb className="mt-0.5 size-4 shrink-0 text-orange-ink" aria-hidden="true" />
+              {h}
+            </li>
+          ))}
+          <li>
+            <SpeakButton
+              key={`${challenge.hints.length}:${challenge.language}`}
+              challengeId={id}
+              part="hint"
+              level={challenge.hints.length}
+              language={challenge.language}
+              compact
+            />
+          </li>
+        </ul>
+      )}
+
+      {explaining && (
+        <section className="surface space-y-3 p-5" aria-label={t("studio.explain")}>
+          <h3 className="font-bold">{t("studio.explain")}</h3>
+          {voiceEnabled && (
+            <VoiceInput
+              label={t("studio.sayExplanation")}
+              maxSeconds={maxSeconds}
+              disabled={busy}
+              onTranscript={(result) => {
+                setHeard(result.transcript);
+                setExplanation(result.transcript.slice(0, 600));
+
+              }}
+            />
+          )}
+          <textarea
+            className="min-h-20 w-full rounded-2xl border bg-card p-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            maxLength={600}
+            aria-label={t("studio.explain")}
+            placeholder={t("studio.explainPlaceholder")}
+            value={explanation}
+            onChange={(e) => setExplanation(e.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="h-11 rounded-full px-5 font-bold"
+              disabled={!explanation.trim() || busy}
+              onClick={() => submit({ explanation: explanation.trim() })}
+            >
+              {t("studio.sendExplanation")}
+            </Button>
+            <Button variant="link" className="h-11 text-muted-foreground" disabled={busy} onClick={() => transfer.mutate()}>
+              {t("studio.skipExplanation")}
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => reveal.mutate()}>
+              {t("challenge.reveal")}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {error && (
+        <p role="alert" className="rounded-2xl bg-destructive/10 p-3 text-sm font-semibold text-destructive">
+          {t(aiErrorKey(error))}
+        </p>
+      )}
+
+      {done && (
+        <section className="surface space-y-3 p-5">
+          {revealed && <p className="rounded-2xl bg-secondary p-3 font-bold">{t("challenge.answerIs", { answer: revealed.answer })}</p>}
+          {explanationText && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-teal-ink">{t("challenge.explanation")}</p>
+              <p>{explanationText}</p>
+              <SpeakButton key={`explain:${language}`} challengeId={id} part="explanation" language={language} compact />
+            </div>
+          )}
+          {completed && (
+            <a className="block rounded-2xl bg-secondary p-4 font-bold text-teal-ink" href="/growth">
+              {t("studio.finish")} →
+            </a>
+          )}
+          <Button className="h-12 w-full rounded-full font-bold" disabled={transfer.isPending} onClick={() => transfer.mutate()}>
+            {transfer.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
+            {t(transfer.isPending ? "studio.finding" : "challenge.next")}
+          </Button>
+        </section>
+      )}
+
+      {journey.data && (
+        <JourneyStrip
+          journey={{
+            ...journey.data,
+            steps: journey.data.steps.map((s) => ({ ...s, current: s.context === challenge.context_key })),
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+const readingLanguages = [
+  ["te-IN", "తెలుగు"], ["hi-IN", "हिन्दी"], ["en-IN", "English"], ["ta-IN", "தமிழ்"],
+  ["kn-IN", "ಕನ್ನಡ"], ["ml-IN", "മലയാളം"], ["bn-IN", "বাংলা"], ["mr-IN", "मराठी"],
+  ["gu-IN", "ગુજરાતી"], ["pa-IN", "ਪੰਜਾਬੀ"], ["or-IN", "ଓଡ଼ିଆ"],
+];
+
+function ReadingAid({ id, source }: { id: string; source: Language }) {
+  const { t } = useI18n();
+  const choices = readingLanguages.filter(([code]) => code !== source);
+  const [target, setTarget] = useState(choices[0][0]);
+  const translation = useQuery({
+    queryKey: ["reading", id, source, target],
+    queryFn: () => api.translate(id, source, target),
+    enabled: false,
+    retry: false,
+    staleTime: Infinity,
+  });
+  return (
+    <details className="rounded-2xl border bg-secondary/40 p-3">
+      <summary className="cursor-pointer text-sm font-semibold">{t("studio.compare")}</summary>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <select aria-label={t("common.language")} value={target} onChange={(event) => setTarget(event.target.value)}
+          className="rounded-xl border bg-card px-3 py-2">
+          {choices.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>
+        <Button type="button" disabled={translation.isFetching || !!translation.data}
+          onClick={() => void translation.refetch()}>
+          {translation.isFetching && <Loader2 className="size-4 animate-spin" />}
+          {t("studio.translate")}
+        </Button>
+      </div>
+      {translation.data && <p role="status" lang={target} className="mt-3 leading-8">{translation.data.text}</p>}
+      {translation.error && <p role="alert">{t(aiErrorKey(translation.error))}</p>}
+    </details>
+  );
+}

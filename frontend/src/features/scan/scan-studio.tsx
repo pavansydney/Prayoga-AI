@@ -8,7 +8,9 @@ import { useEffect, useRef, useState } from "react";
 import { ErrorState, LoadingCards } from "@/components/layout/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DemoReceipt } from "@/features/scan/demo-receipt";
+import { ChallengeStage } from "@/features/studio/challenge-stage";
+import { aiErrorKey } from "@/features/studio/errors";
+import type { StudioChallenge } from "@/types/api";
 import { ObjectGrid } from "@/features/scan/object-grid";
 import { useI18n } from "@/hooks/use-i18n";
 import { cn } from "@/lib/utils";
@@ -22,8 +24,24 @@ type Tab = (typeof TABS)[number];
 const TAB_KEYS = { objects: "scan.tabObjects", photo: "scan.tabPhoto", describe: "scan.tabDescribe" } as const;
 
 export function ScanStudio() {
-  const { t } = useI18n();
-  const [tab, setTab] = useState<Tab>("objects");
+  const { t, language } = useI18n();
+  const [current, setCurrent] = useState<StudioChallenge | null>(null);
+  const [count, setCount] = useState("");
+  const [total, setTotal] = useState("");
+  const status = useQuery({ queryKey: ["ai-status"], queryFn: api.aiStatus });
+  const read = useMutation({
+    mutationFn: api.readReceipt,
+    onSuccess: (line) => {
+      setCount(String(line.count));
+      setTotal(String(line.total));
+    },
+  });
+  const create = useMutation({
+    mutationFn: () => api.receiptExercise(Number(count), Number(total), language),
+    onSuccess: setCurrent,
+  });
+  const busy = read.isPending || create.isPending;
+  const [tab, setTab] = useState<Tab>("photo");
   const [selectedId, setSelectedId] = useState<string>();
   const [photo, setPhoto] = useState<string>();
   const [fileError, setFileError] = useState<"scan.fileType" | "scan.fileSize">();
@@ -45,11 +63,25 @@ export function ScanStudio() {
     setSelectedId(undefined);
     const problem = !IMAGE_TYPES.includes(file.type) ? "scan.fileType" : file.size > MAX_BYTES ? "scan.fileSize" : undefined;
     setFileError(problem);
-    // The image is previewed locally only; nothing is sent to the server in this phase.
+    read.reset();
+    create.reset();
+    setCount("");
+    setTotal("");
     setPhoto(problem ? undefined : URL.createObjectURL(file));
   };
 
-  if (objects.isError) return <ErrorState error={objects.error} onRetry={() => objects.refetch()} />;
+  if (current) {
+    return (
+      <div className="space-y-4">
+        <Button variant="outline" onClick={() => setCurrent(null)}>{t("scan.no")}</Button>
+        <ChallengeStage key={current.challenge.id} data={current} maxSeconds={status.data?.max_recording_seconds ?? 20}
+          voiceEnabled={Boolean(status.data?.voice_input && status.data.key_present)}
+          translationEnabled={Boolean(status.data?.translation && status.data.key_present)} onMove={setCurrent} />
+      </div>
+    );
+  }
+
+  if (objects.isError && tab !== "photo") return <ErrorState error={objects.error} onRetry={() => objects.refetch()} />;
 
   const grid = (items: DemoObject[]) => <ObjectGrid objects={items} selected={selectedId} onSelect={select} />;
   const matches = search.data;
@@ -67,6 +99,7 @@ export function ScanStudio() {
             key={id}
             type="button"
             role="tab"
+            disabled={busy}
             id={`tab-${id}`}
             aria-selected={tab === id}
             aria-controls="scan-panel"
@@ -82,10 +115,10 @@ export function ScanStudio() {
       </div>
 
       <div id="scan-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="space-y-4">
-        {!objects.data ? (
+        {!objects.data && tab !== "photo" ? (
           <LoadingCards count={1} />
         ) : tab === "objects" ? (
-          grid(objects.data)
+          grid(objects.data ?? [])
         ) : tab === "photo" ? (
           <>
             <label className="surface flex cursor-pointer flex-col items-center gap-3 border-2 border-dashed p-8 text-center font-semibold has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
@@ -94,6 +127,7 @@ export function ScanStudio() {
               <span className="text-xs font-normal text-muted-foreground">{t("scan.photoPrivacy")}</span>
               <input
                 type="file"
+                disabled={busy}
                 accept={IMAGE_TYPES.join(",")}
                 capture="environment"
                 className="sr-only"
@@ -109,8 +143,32 @@ export function ScanStudio() {
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
                 <img src={photo} alt={t("scan.previewAlt")} className="max-h-72 w-full rounded-3xl object-contain" />
-                <p className="rounded-2xl bg-secondary p-3 text-sm font-semibold text-secondary-foreground">{t("scan.noVision")}</p>
-                {grid(objects.data)}
+                {!read.data && (
+                  <Button className="w-full rounded-full" disabled={busy} onClick={() => read.mutate(photo)}>
+                    {read.isPending ? t("scan.reading") : t("scan.send")}
+                  </Button>
+                )}
+                {read.error && <p role="alert">{t(aiErrorKey(read.error))}</p>}
+                {read.data && (
+                  <form className="surface space-y-4 p-5" onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!busy) create.mutate();
+                  }}>
+                    <p className="text-sm font-semibold">{t("scan.review")}</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label>{t("scan.count")}
+                        <Input required type="number" min={2} max={1000} value={count} onChange={(e) => setCount(e.target.value)} />
+                      </label>
+                      <label>{t("scan.receiptTotal")} (₹)
+                        <Input required type="number" step="0.01" min={0.01} max={100000} value={total} onChange={(e) => setTotal(e.target.value)} />
+                      </label>
+                    </div>
+                    <Button disabled={busy} className="w-full rounded-full">
+                      {busy ? t("studio.creating") : t("scan.yes")}
+                    </Button>
+                    {create.error && <p role="alert">{t(aiErrorKey(create.error))}</p>}
+                  </form>
+                )}
               </>
             )}
           </>
@@ -142,7 +200,7 @@ export function ScanStudio() {
                 {t("scan.noMatch")}
               </p>
             )}
-            {matches && grid(matches.length ? matches : objects.data)}
+            {matches && grid(matches.length ? matches : (objects.data ?? []))}
           </>
         )}
       </div>
@@ -159,7 +217,6 @@ export function ScanStudio() {
               aria-live="polite"
             >
               <h2 className="text-xl font-extrabold">{t("scan.confirm", { object: selected.name })}</h2>
-              {selected.id === "receipt" && tab === "objects" && <DemoReceipt />}
               <p className="text-muted-foreground">{selected.notice}</p>
               <div>
                 <p className="mb-2 text-sm font-bold">{t("scan.concepts")}</p>

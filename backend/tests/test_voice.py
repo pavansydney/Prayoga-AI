@@ -38,8 +38,9 @@ def sarvam():
     clear_cache()
 
 
-def speak(client, headers, text="సీసా A 200 ml ₹180.", language="te-IN"):
-    return client.post(URL, json={"text": text, "language": language}, headers=headers)
+def speak(client, headers, challenge_id="percentages-f", language="te-IN", **extra):
+    body = {"challenge_id": challenge_id, "language": language, **extra}
+    return client.post(URL, json=body, headers=headers)
 
 
 @pytest.mark.parametrize(
@@ -102,7 +103,8 @@ def test_transient_failure_is_retried_and_success_is_cached(client, student, sar
 
 def test_requires_a_session_and_valid_input(client, student, sarvam):
     assert speak(client, {}).status_code == 401
-    assert speak(client, student, text="   ").status_code == 422
-    assert speak(client, student, text="x" * 1501).status_code == 422
+    assert speak(client, student, challenge_id="missing").status_code == 404
+    assert speak(client, student, part="anything").status_code == 422
     assert speak(client, student, language="fr-FR").status_code == 422
+    assert client.post(URL, json={"text": "free text", "language": "en-IN"}, headers=student).status_code == 422
     assert sarvam["requests"] == []
