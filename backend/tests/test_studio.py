@@ -121,6 +121,27 @@ def evaluate(client, headers, challenge_id, **body):
     return response.json()
 
 
+@pytest.mark.parametrize("helped", [True, False])
+def test_transfer_uses_learner_choice_and_prior_evidence(client, student, sarvam, helped):
+    q = generate(client, student, concept="unit-rates", context="school")["challenge"]
+    path = f"/api/v1/challenges/{q['id']}"
+    if helped:
+        incorrect = evaluate(client, student, q["id"], answer="7")
+        assert incorrect["experiments"] == []
+    result = evaluate(client, student, q["id"], answer="8", explanation="I divided the items by the people")
+    assert result["experiments"]
+    count = len(sarvam.requests)
+    assert client.post(path + "/transfer", headers=student, json={"setting": "x"*81}).status_code == 422
+    assert len(sarvam.requests) == count
+    moved = client.post(path + "/transfer", headers=student, json={"setting": "cricket"})
+    assert moved.status_code == 200
+    prompt = json.loads(json.loads(sarvam.requests[count].content)["messages"][1]["content"])
+    assert "cricket" in prompt["request"]
+    assert ("simpler application" if helped else "independently") in prompt["request"]
+    assert prompt["locked"]["concept"] == "unit-rates"
+    assert "school" in prompt["locked"]["avoid"]
+
+
 def test_generation_uses_validated_sarvam_story_and_server_answer(client, student, sarvam):
     result = generate(client, student, concept="percentages", context="cricket", language="te-IN")
     challenge = result["challenge"]
@@ -170,9 +191,11 @@ def test_answer_then_explanation_records_reasoning_and_unlocks_transfer(client, 
     first = evaluate(client, student, challenge["id"], answer=f"నా సమాధానం {answer:g}")
     assert (first["answer_correct"], first["next_action"]) == (True, "explain_reasoning")
     assert first["answer_heard"] == answer
+    assert first["experiments"] == []
     second = evaluate(client, student, challenge["id"], explanation="I divided runs by balls and multiplied by 100")
     assert (second["reasoning_status"], second["reasoning_score"]) == ("verified", 90)
     assert second["next_action"] == "transfer_challenge" and second["explanation"]
+    assert [s["index"] for s in second["experiments"]] == [0, 1]
 
     transfer = client.post(f"/api/v1/challenges/{challenge['id']}/transfer", headers=student).json()
     moved = transfer["challenge"]
@@ -349,6 +372,7 @@ def test_repair_wrong_method_does_not_replace_first_evidence(client, student, sa
                              misconception="addition", feedback="Which operation gives a rate?")
     first = evaluate(client, student, q["id"], answer=str(answer_of(q["id"])), explanation="I added them")
     assert first["next_action"] == "explain_reasoning" and not first["explanation"]
+    assert not first["experiments"]
     sarvam.assessment.update(reasoning_status="verified", reasoning_score=96, feedback="Good correction!")
     second = evaluate(client, student, q["id"], explanation="runs/balls*100")
     assert second["next_action"] == "transfer_challenge"

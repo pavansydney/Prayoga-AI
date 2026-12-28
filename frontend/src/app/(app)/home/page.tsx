@@ -36,7 +36,7 @@ export default function HomePage() {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-bold">{t("nav.ask")}</span>
-          <span className="block text-sm text-muted-foreground">{t("studio.subtitle")}</span>
+          <span className="block text-sm text-muted-foreground">{t("lab.how")}</span>
         </span>
         <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </Link>

@@ -114,7 +114,7 @@ export const api = {
     aiPost<StudioChallenge>("/challenges/generate", input),
   translate: (id: string, source: Language, target: string) =>
     aiPost<{ text: string; language: string }>(`/challenges/${encodeURIComponent(id)}/translate`, { source, target }),
-  transfer: (id: string) => aiPost<StudioChallenge>(`/challenges/${encodeURIComponent(id)}/transfer`),
+  transfer: (id: string, setting = "") => aiPost<StudioChallenge>(`/challenges/${encodeURIComponent(id)}/transfer`, { setting }),
   evaluate: (id: string, input: { answer?: string; explanation?: string }) =>
     aiPost<Evaluation>(`/challenges/${encodeURIComponent(id)}/evaluate`, input),
   journey: (conceptId: string) => request<Journey>(`/concepts/${encodeURIComponent(conceptId)}/journey`),

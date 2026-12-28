@@ -29,6 +29,18 @@ The app runs locally. It has no hosted instance yet. AI features require backend
 **For evaluators:** see [Sarvam AI Integrations](#sarvam-ai-integrations) for endpoints, source
 files, sample requests and reproduction steps.
 
+## Try a skill in two settings
+
+1. Open **Ask PRAYOGA** and ask for a unit rate on a bike trip. Solve the generated
+   question and explain why you chose that operation.
+2. After a verified explanation, predict what happens if one input changes.
+   Move the slider to compare the original and new results, including the calculation.
+   The experiment uses both stored solution expressions. It appears only when they
+   agree on enough valid points. It explores the formula, not physical feasibility.
+3. Choose a fresh setting, such as a train journey, or let Sarvam choose. Explain
+   the method again. The count reflects independent explanations in distinct settings.
+   Slider movements never award mastery or send extra requests to Sarvam.
+
 ## Ask PRAYOGA
 
 Say what you want to learn, for example "క్రికెట్ తో నాకు గణితం నేర్పించు" (teach me maths

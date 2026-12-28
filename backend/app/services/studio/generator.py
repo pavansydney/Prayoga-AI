@@ -291,6 +291,11 @@ async def generate(
         interests=profile.interests if not request else None,
         skills=list(dict.fromkeys(r.concept_id for r in previous)),
     )
+    if transfer:
+        data["instruction"] = f"Copy the exact concept ID {concept}. Invent a new practical context. academic=false."
+        data["prior_settings"] = [
+            r.params.get("setting", r.context_key) for r in previous if r.concept_id == concept
+        ][:8]
     if fingerprint:
         repeated = [r for r in previous if r.params.get("request_id") == fingerprint]
         if repeated:
@@ -360,7 +365,9 @@ async def generate(
                         raise
                     if retry:
                         raise AIError("validation_failed", "Could not verify translations. Try again.", 502) from error
-                    translation["instruction"] = "Translate again. Keep all digits and one label per distinct input."
+                    translation["instruction"] = "Keep all digits and one label per distinct input."
+                    if isinstance(error, ValueError):
+                        translation["correction"] = str(error)[:100]
             key = setting_key(setting)
             tried = {
                 r.context_key
@@ -383,6 +390,7 @@ async def generate(
                     request_id=fingerprint,
                     values=values,
                     expression=problem.expression,
+                    review_expression=review.expression,
                     setting=setting,
                     unit=problem.unit,
                 ),

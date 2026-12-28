@@ -55,12 +55,29 @@ class StudioChallengeOut(BaseModel):
     ai_error: str | None = None
 
 
+class TransferInput(BaseModel):
+    setting: str = Field(default="", max_length=80)
+
+
 class EvaluateInput(BaseModel):
     answer: str | None = Field(default=None, max_length=200)
     explanation: str | None = Field(default=None, max_length=600)
 
 
+class Point(BaseModel):
+    x: float
+    y: float
+    exact: bool
+    formula: str
+
+
+class Experiment(BaseModel):
+    index: int
+    points: list[Point]
+
+
 class EvaluateOut(BaseModel):
+    experiments: list[Experiment] = Field(default_factory=list)
     answer_correct: bool | None
     reasoning_status: Literal[
         "verified", "partially_correct", "misconception_detected", "insufficient_evidence", "unclear"

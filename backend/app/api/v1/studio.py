@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.core.errors import AIError
 from app.core.security import current_profile
 from app.engines.evaluation import InvalidAnswer
+from app.engines.experiment import experiments
 from app.engines.spoken_numbers import extract_numbers
 from app.models import GeneratedChallenge, StudentProfile
 from app.schemas.studio import (
@@ -25,6 +26,7 @@ from app.schemas.studio import (
     GenerateInput,
     Journey,
     StudioChallengeOut,
+    TransferInput,
     TranslationInput,
 )
 from app.services import challenges, learning, presenter
@@ -169,17 +171,28 @@ async def translate(
 @router.post("/challenges/{challenge_id}/transfer", response_model=StudioChallengeOut)
 async def transfer(
     challenge_id: str,
+    payload: TransferInput | None = None,
     profile: StudentProfile = Depends(current_profile),
     db: Session = Depends(get_db),
     llm: SarvamLLMService = Depends(get_llm),
     settings: Settings = Depends(get_ai_settings),
 ):
     challenge, row = _resolve(db, profile, challenge_id)
+    previous = learning.latest_round(db, profile.id, challenge_id)
+    setting = payload.setting.strip() if payload else ""
+    skill = challenge.concept_id.replace("-", " ")
+    instruction = f"Teach {skill} in a different real-world setting. "
+    if previous and previous.reasoning_correct and not previous.first_assisted and previous.first_correct:
+        instruction += "The learner explained it independently. Use fresh numbers and a new application of this skill."
+    else:
+        instruction += "Give a simpler application with clear quantities so the learner can try without hints."
+    if setting:
+        instruction += " The learner wants this setting: " + setting
     with single_flight("generate", profile.id):
         return await _generate(
             db, profile, _ai(llm, settings), settings, profile.language, None,
             concept=challenge.concept_id, transfer=True, current=row.context_key if row else None,
-            request="Practise the same skill in a new real-world situation.",
+            request=instruction,
         )
 
 
@@ -289,6 +302,7 @@ async def evaluate(
             answer_heard=value,
             hints=[h.get(language) for h in challenge.hints[: record.hints_used]],
             explanation=challenge.explanation.get(language) if done else None,
+            experiments=experiments(_row.params) if done and _row else [],
             feedback_source=evaluation.source,
             ai_error=evaluation.ai_error,
         )

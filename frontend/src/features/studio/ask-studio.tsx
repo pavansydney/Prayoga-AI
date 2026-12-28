@@ -65,7 +65,7 @@ export function AskStudio({ initial = "" }: { initial?: string }) {
       <div className="flex flex-col items-center gap-2">
         <Companion mood={request.isPending ? "thinking" : "idle"} className="size-28" />
         <h1 className="text-3xl font-extrabold">{t("studio.title")}</h1>
-        <p className="max-w-sm text-muted-foreground">{t("studio.subtitle")}</p>
+        <p className="max-w-sm text-muted-foreground">{t("lab.how")}</p>
       </div>
 
       {status.data && !status.data.key_present && (

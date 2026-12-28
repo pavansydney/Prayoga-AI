@@ -89,7 +89,13 @@ export type ReasoningStatus =
   | "insufficient_evidence"
   | "unclear";
 
+export interface Experiment {
+  index: number;
+  points: { x: number; y: number; exact: boolean; formula: string }[];
+}
+
 export interface Evaluation {
+  experiments?: Experiment[];
   answer_correct: boolean | null;
   reasoning_status: ReasoningStatus;
   reasoning_score: number | null;

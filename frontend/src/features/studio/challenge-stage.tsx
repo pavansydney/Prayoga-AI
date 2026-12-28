@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SpeakButton } from "@/features/challenge/speak-button";
 import { aiErrorKey } from "@/features/studio/errors";
+import { ExperimentLab } from "@/features/studio/experiment";
 import { Companion, Givens, JourneyStrip } from "@/features/studio/visuals";
 import { VoiceInput } from "@/features/studio/voice-input";
 import { useI18n } from "@/hooks/use-i18n";
@@ -68,7 +69,14 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
       refresh();
     },
   });
-  const transfer = useMutation({ mutationFn: () => api.transfer(id), onSuccess: onMove });
+  const [setting, setSetting] = useState("");
+  const transfer = useMutation({
+    mutationFn: () => api.transfer(id, setting.trim()),
+    onSuccess: (next) => {
+      onMove(next);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    },
+  });
   const save = useMutation({
     mutationFn: () => api.setSaved(id, !challenge.saved),
     onSuccess: () => {
@@ -84,6 +92,9 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
   const feedback = result && result.language === language ? result : null;
   const busy = evaluate.isPending || hint.isPending || reveal.isPending || transfer.isPending;
   const error = evaluate.error ?? hint.error ?? reveal.error ?? transfer.error ?? save.error;
+  const steps = journey.data?.steps ?? data.journey.steps;
+  const independent = steps.filter((step) => step.method === "independent").length;
+  const phase = done ? 2 : explaining ? 1 : 0;
   const completed = (journey.data?.steps.filter((s) => s.status === "solved").length ?? 0) >= 2;
   const explanationText = revealed?.explanation ?? feedback?.explanation;
 
@@ -93,6 +104,14 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
 
   return (
     <div className="space-y-4">
+      <ol className="grid grid-cols-3 gap-2 text-center text-sm font-bold">
+        {(["lab.path", "lab.explain", "lab.test"] as const).map((key, i) => (
+          <li key={key} aria-current={phase === i ? "step" : undefined}
+            className={cn("rounded-xl border px-1 py-2", i === phase ? "bg-primary text-white" : "bg-card")}>
+            {i + 1} · {t(i === 2 && done && !result?.experiments?.length ? "challenge.explanation" : key)}
+          </li>
+        ))}
+      </ol>
       <article className="surface space-y-4 p-5 sm:p-6">
         <div className="flex items-start gap-3">
           <Companion mood={transfer.isPending || evaluate.isPending ? "thinking" : solved ? "happy" : "idle"} className="size-16 shrink-0" />
@@ -306,14 +325,23 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
               <SpeakButton key={`explain:${language}`} challengeId={id} part="explanation" language={language} compact />
             </div>
           )}
+          {!!result?.experiments?.length && (
+            <ExperimentLab series={result.experiments} challenge={challenge} />
+          )}
+          <p className="text-sm font-semibold text-teal-ink">{t("lab.evidence", { n: independent })}</p>
           {completed && (
             <a className="block rounded-2xl bg-secondary p-4 font-bold text-teal-ink" href="/growth">
               {t("growth.title")} →
             </a>
           )}
-          <Button className="h-12 w-full rounded-full font-bold" disabled={transfer.isPending} onClick={() => transfer.mutate()}>
+          <label className="block space-y-2 text-sm font-semibold">
+            <span>{t("lab.setting")}</span>
+            <Input disabled={transfer.isPending} maxLength={80} value={setting}
+              onChange={(e) => setSetting(e.target.value)} placeholder={t("lab.choose")} />
+          </label>
+          <Button className="min-h-12 h-auto w-full whitespace-normal rounded-full font-bold" disabled={transfer.isPending} onClick={() => transfer.mutate()}>
             {transfer.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-            {t(transfer.isPending ? "studio.finding" : "challenge.next")}
+            {t(transfer.isPending ? "studio.finding" : "lab.transfer")}
           </Button>
         </section>
       )}
