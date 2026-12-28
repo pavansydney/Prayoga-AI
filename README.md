@@ -23,7 +23,10 @@ items. Hide all personal details. After you explicitly send the crop, Sarvam Doc
 extracts quantity and line total. Check both values, then generate a new unit-price exercise.
 The story may use a different item. Only confirmed numbers enter the maths problem.
 
-The app runs locally. It has no hosted instance yet. AI features require backend credentials.
+[Try the Azure pilot](https://prayoga-ai-dev-5cfc.centralindia.cloudapp.azure.com/) · [Watch the short demo](docs/demos/prayoga-demo-15s-latest.mp4)
+
+The hosted pilot may lag behind this branch. Run the current source for the new coaching and planner features.
+AI features require backend credentials. [Submission walkthrough and setup](docs/submission.md).
 [Setup](#setup) · [Verification notes](docs/day3-demo.md) · [Scoring](docs/scoring-methodology.md)
 
 **For evaluators:** see [Sarvam AI Integrations](#sarvam-ai-integrations) for endpoints, source
@@ -109,10 +112,9 @@ flowchart TD
 
 ## Sarvam AI Integrations
 
-PRAYOGA uses five Sarvam AI products. The FastAPI backend calls Sarvam's REST APIs directly
-with [HTTPX](https://www.python-httpx.org/); the Sarvam SDK is not used. The API key is read
-from `backend/.env` and sent as the `api-subscription-key` header, so it never reaches the
-browser.
+PRAYOGA uses server-side Sarvam REST clients. The application keeps credentials out of the browser.
+The optional Voice Agents workstation requires a separate account configuration and SDK.
+See the [integration notes](docs/submission.md) for data handling, billing and verification limits.
 
 | Official product | Model identifier  | REST endpoint                                    | Live status          |
 |------------------|-------------------|--------------------------------------------------|----------------------|
@@ -121,8 +123,13 @@ browser.
 | Bulbul v4 Flash  | `bulbul:v4-flash` | `POST https://api.sarvam.ai/text-to-speech`      | Verified 27 Dec 2026 |
 | Sarvam Translate | `sarvam-translate:v1` | `POST https://api.sarvam.ai/translate` | EN → TE verified |
 | Document AI | Sarvam Vision | `POST https://api.sarvam.ai/doc-ai/v1/job/extract` | Numeric extraction verified |
+| Sarvam Prism | `sarvam-prism` | `POST /v2/systemone` | Live coaching strategy verified |
+| Token Factory | `gemma4` | `POST /v2/chat/completions` | Live coaching in English, Telugu and Hindi |
+| Dictate | Dictate | `POST /v2/dictate` | Tested with synthetic recordings |
+| Content Studio | Dubbing | `POST /dubbing/jobs` | Two dubbed onboarding guides exported at build time |
+| Managed Agents | Practice planner | `POST /v1/conversations`, `POST /v1/responses` | Live plan verified with configured agent |
 
-Verification used real provider requests with synthetic test inputs on 27 December. Recognition
+Verification used real provider requests with synthetic test inputs on 27–28 December. Recognition
 of children speaking in noisy rooms and translation quality across all targets remain unverified.
 The full interface supports English, Telugu and Hindi. Additional languages are reading aids only.
 
@@ -287,11 +294,11 @@ You need your own Sarvam API key with credits.
 
 | In the app                          | Service                | Backend log line                           |
 |-------------------------------------|------------------------|--------------------------------------------|
-| Tap the mic and ask for a topic     | Saaras, Sarvam 105B    | `Sarvam STT ok`, `feature=understand_intent` |
-| The challenge appears               | Sarvam 105B            | `feature=generate_challenge`, `feature=verify_quantities` |
+| Tap the mic and ask for a topic     | Saaras, Sarvam 105B    | `Sarvam STT ok` |
+| The challenge appears               | Sarvam 105B            | `feature=generate_challenge`, `feature=verify_problem` |
 | The question reads itself aloud     | Bulbul                 | `Sarvam TTS ok`                            |
 | Say your answer                     | Saaras                 | `Sarvam STT ok`                            |
-| After a right answer, explain it    | Saaras, Sarvam 105B    | `Sarvam STT ok`, `feature=evaluate_reasoning` |
+| After a right answer, explain it    | Dictate, Sarvam 105B   | Usage ledger for `dictate_method` and `evaluate_reasoning` |
 
 Typing instead of speaking skips Saaras. To check Bulbul alone without a browser, run this from
 `backend`. It makes three real calls:

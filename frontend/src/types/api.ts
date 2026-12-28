@@ -118,6 +118,7 @@ export interface Transcript {
 }
 
 export interface AIStatus {
+  planner: boolean;
   translation: boolean;
   key_present: boolean;
   generation: boolean;

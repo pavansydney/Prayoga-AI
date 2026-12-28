@@ -63,6 +63,7 @@ def ai_status(
     settings: Settings = Depends(get_ai_settings),
 ):
     return AIStatusOut(
+        planner=bool(settings.sarvam_planner_id and settings.ai_generation_enabled),
         translation=settings.ai_translation_enabled,
         key_present=bool(settings.sarvam_api_key.get_secret_value().strip()),
         generation=settings.ai_generation_enabled,

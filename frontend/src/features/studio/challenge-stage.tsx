@@ -43,6 +43,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
     placeholderData: keepPreviousData,
   });
 
+  const status = useQuery({ queryKey: ["ai-status"], queryFn: api.aiStatus });
   const [answer, setAnswer] = useState("");
   const [explanation, setExplanation] = useState("");
   const [heard, setHeard] = useState("");
@@ -268,12 +269,17 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
         </ul>
       )}
 
+      {feedback && !done && feedback.next_action !== "clarify_answer" && (
+        <CoachCard key={id + language + feedback.next_action} id={id} kind="coach" disabled={busy} onHint={refresh} />
+      )}
+
       {explaining && (
         <section className="surface space-y-3 p-5" aria-label={t("studio.explain")}>
           <h3 className="font-bold">{t("studio.explain")}</h3>
           {voiceEnabled && (
             <VoiceInput
-              label={t("studio.sayExplanation")}
+              dictate
+              label={t("coach.dictate")}
               maxSeconds={maxSeconds}
               disabled={busy}
               onTranscript={(result) => {
@@ -283,6 +289,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
               }}
             />
           )}
+          {voiceEnabled && <p className="text-sm text-muted-foreground">{t("coach.review")}</p>}
           <textarea
             className="min-h-20 w-full rounded-2xl border bg-card p-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             maxLength={600}
@@ -329,6 +336,9 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
             <ExperimentLab series={result.experiments} challenge={challenge} />
           )}
           <p className="text-sm font-semibold text-teal-ink">{t("lab.evidence", { n: independent })}</p>
+          {status.data?.planner && solved && !gaveUp && (
+            <CoachCard key={id + language} id={id} kind="plan" disabled={busy} />
+          )}
           {completed && (
             <a className="block rounded-2xl bg-secondary p-4 font-bold text-teal-ink" href="/growth">
               {t("growth.title")} →
@@ -355,6 +365,34 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
         />
       )}
     </div>
+  );
+}
+
+function CoachCard({ id, kind, disabled, onHint }: {
+  id: string; kind: "plan" | "coach"; disabled: boolean; onHint?: () => void;
+}) {
+  const { t } = useI18n();
+  const response = useMutation({
+    mutationFn: () => api.coach(id, kind),
+    retry: false,
+    onSuccess: () => onHint?.(),
+  });
+  const plan = kind === "plan";
+  return (
+    <aside className="space-y-2 rounded-2xl border border-teal/30 bg-teal/5 p-4">
+      <p className="text-xs font-bold text-teal-ink">{plan ? "Sarvam Managed Agents" : "Sarvam Prism · Token Factory"}</p>
+      <p className="text-sm">{t(plan ? "coach.privacy" : "coach.assisted")}</p>
+      {response.data ? (
+        <p role="status" className="whitespace-pre-line break-words leading-7">{response.data.text}</p>
+      ) : (
+        <Button variant="outline" className="min-h-11 h-auto whitespace-normal rounded-full"
+          disabled={disabled || response.isPending} onClick={() => response.mutate()}>
+          {response.isPending && <Loader2 className="size-4 animate-spin" />}
+          {t(plan ? "coach.plan" : "coach.ask")}
+        </Button>
+      )}
+      {response.error && <p role="alert" className="text-sm">{t(aiErrorKey(response.error))}</p>}
+    </aside>
   );
 }
 

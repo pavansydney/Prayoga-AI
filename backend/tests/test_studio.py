@@ -48,7 +48,20 @@ class FakeSarvam:
         if request.url.path == "/speech-to-text":
             return httpx.Response(200, json={"request_id": "stt-1", "transcript": self.transcript,
                                              "language_code": "te-IN"})
+        if request.url.path == "/v2/dictate":
+            return httpx.Response(200, json={"text": "I divided the total.", "language_code": "en-IN"})
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={"answers": {"units": {"noul": 0.91}}})
+        if request.url.path == "/v1/conversations":
+            return httpx.Response(201, json={"id": "test-session"})
+        if request.url.path == "/v1/responses":
+            event = json.dumps({"type": "text-delta", "delta": "Try another setting tomorrow."})
+            return httpx.Response(200, text="data: " + event + "\n\ndata: [DONE]\n")
         body = json.loads(request.content)
+        if body["model"] == "gemma4":
+            question = getattr(self, "prompt", "What does the denominator represent?")
+            return httpx.Response(200, json={"choices": [{"message": {"content": question}, "finish_reason": "stop"}]})
+
         name = body["response_format"]["json_schema"]["name"]
         user = body["messages"][1]["content"]
         content = {"Intent": lambda: self.intent, "Assessment": lambda: self.assessment,
@@ -283,6 +296,50 @@ def wav(seconds: float, rate: int = 16000, channels: int = 1) -> bytes:
 def transcribe(client, headers, audio, language="te-IN"):
     return client.post("/api/v1/voice/transcribe", files={"file": ("a.wav", audio, "audio/wav")},
                        data={"language": language}, headers=headers)
+
+
+def test_dictate_method_is_editable_and_does_not_submit(client, student, sarvam):
+    r = client.post("/api/v1/voice/transcribe", files={"file": ("answer.wav", wav(1), "audio/wav")},
+                    data={"mode": "dictate", "language": "en-IN"}, headers=student)
+    assert r.json()["transcript"] == "I divided the total."
+    assert [req.url.path for req in sarvam.requests] == ["/v2/dictate"]
+
+
+def test_coach_is_optional_and_counts_as_help(client, student, sarvam):
+    q = generate(client, student, concept="unit-rates", context="school")["challenge"]
+    path = "/api/v1/challenges/" + q["id"]
+    assert client.post(path + "/coach", headers=student).status_code == 409
+    assert client.post(path + "/plan", headers=student).status_code == 409
+    evaluate(client, student, q["id"], answer="8")
+    assert "denominator" in client.post(path + "/coach", headers=student).json()["text"]
+    prism, gemma = sarvam.requests[-2:]
+    assert prism.url.path == "/v2/systemone" and json.loads(gemma.content)["model"] == "gemma4"
+    evaluate(client, student, q["id"], explanation="I divided the items among the people")
+    data = client.get("/api/v1/concepts/unit-rates/journey", headers=student).json()
+    assert data["steps"][0]["method"] == "assisted"
+    assert client.post(path + "/coach", headers=student).status_code == 409
+
+
+@pytest.mark.parametrize("prompt", ["You get 8 items.", "https://example.org", "उत्तर क्या है?", ""])
+def test_coach_rejects_leaks_and_bad_language(client, student, sarvam, prompt):
+    q = generate(client, student, concept="unit-rates", context="school")["challenge"]
+    evaluate(client, student, q["id"], answer="7")
+    sarvam.prompt = prompt
+    response = client.post("/api/v1/challenges/" + q["id"] + "/coach", headers=student)
+    assert response.json()["code"] == "invalid_response"
+
+
+def test_plan_sends_only_aggregate_evidence(client, student, sarvam):
+    sarvam.overrides["sarvam_planner_id"] = "test-agent"
+    q = generate(client, student, concept="unit-rates", context="school")["challenge"]
+    evaluate(client, student, q["id"], answer="8", explanation="I divided items by people")
+    response = client.post("/api/v1/challenges/" + q["id"] + "/plan", headers=student)
+    assert response.json()["text"] == "Try another setting tomorrow."
+    turn = sarvam.requests[-1]
+    assert turn.url.host == "chat.sarvamclaw.sarvam.ai"
+    assert "api-subscription-key" not in turn.headers
+    brief = json.loads(json.loads(turn.content)["message"]["parts"][0]["text"])
+    assert brief == {"skill": "unit-rates", "language": "English", "independent_settings": 1, "assisted_settings": 0}
 
 
 def test_transcription_reads_the_spoken_number(client, student, sarvam):

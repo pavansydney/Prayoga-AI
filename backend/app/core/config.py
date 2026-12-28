@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     # "none" sends a null reasoning_effort (reasoning off): much faster and cheaper for short tasks.
     sarvam_llm_reasoning_effort: Literal["none", "low", "medium", "high"] = "none"
 
+    sarvam_planner_id: str = ""
     ai_generation_enabled: bool = True
     voice_input_enabled: bool = True
     document_ai_enabled: bool = True

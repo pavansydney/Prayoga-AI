@@ -83,6 +83,7 @@ def synthesize(
 async def transcribe(
     file: UploadFile = File(...),
     language: Language = Form("en-IN"),
+    mode: Literal["transcribe", "dictate"] = Form("transcribe"),
     profile: StudentProfile = Depends(current_profile),
     db: Session = Depends(get_db),
     stt: SarvamSTTService = Depends(get_stt),
@@ -95,7 +96,8 @@ async def transcribe(
     audio = await file.read(max_bytes + 1)
     seconds = wav_duration(audio, settings.ai_max_audio_duration_seconds, max_bytes)
     with single_flight("stt", profile.id):
-        result = await stt.transcribe(AIAction(db, profile.id, settings), audio, language, seconds)
+        recognize = stt.dictate if mode == "dictate" else stt.transcribe
+        result = await recognize(AIAction(db, profile.id, settings), audio, language, seconds)
     if not result.text:
         raise AIError("empty_transcript", "I couldn't hear any words. Please try again.", 422)
     numbers = set(extract_numbers(result.text))

@@ -83,10 +83,13 @@ export const api = {
     const response = await send("/voice/synthesize", { method: "POST", body, timeout: 25_000 });
     return response.blob();
   },
-  transcribe: (audio: Blob, language: Language) => {
+  coach: (id: string, kind: "plan" | "coach") =>
+    request<{ text: string }>(`/challenges/${encodeURIComponent(id)}/${kind}`, { method: "POST", timeout: 60000 }),
+  transcribe: (audio: Blob, language: Language, dictate = false) => {
     const form = new FormData();
     form.append("file", audio, "answer.wav");
     form.append("language", language);
+    if (dictate) form.append("mode", "dictate");
     return request<Transcript>("/voice/transcribe", { method: "POST", form, timeout: 45_000 });
   },
   readReceipt: async (url: string) => {

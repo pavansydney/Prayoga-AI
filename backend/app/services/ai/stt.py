@@ -26,6 +26,23 @@ class SarvamSTTService:
     def __init__(self, client: SarvamClient):
         self.client = client
 
+    async def dictate(self, action: AIAction, audio: bytes, language: str, seconds: float) -> Transcript:
+        self.client.require_key()
+        with action.call("stt", "dictate_method", "dictate") as record:
+            record.audio_seconds = seconds
+            response = await self.client.post(
+                "/v2/dictate",
+                files={"file": ("explanation.wav", audio, "audio/wav")},
+                data={"language_code": language},
+            )
+            try:
+                data = response.json()
+                if not isinstance(data["text"], str):
+                    raise ValueError
+                return Transcript(data["text"].strip()[:600], data.get("language_code"), data.get("request_id"))
+            except (ValueError, KeyError, TypeError):
+                raise AIError("invalid_response", "Dictate returned an unusable draft.") from None
+
     async def transcribe(self, action: AIAction, audio: bytes, language: str, seconds: float) -> Transcript:
         self.client.require_key()
         model = self.client.settings.sarvam_stt_model

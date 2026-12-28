@@ -39,6 +39,10 @@ class SarvamClient:
         self._transport = transport
         self._sleep = sleep
 
+    @property
+    def transport(self) -> httpx.AsyncBaseTransport | None:
+        return self._transport
+
     def require_key(self) -> None:
         if not self._key:
             raise AIError("not_configured", "SARVAM_API_KEY is not set. Add it to backend/.env.", 503)

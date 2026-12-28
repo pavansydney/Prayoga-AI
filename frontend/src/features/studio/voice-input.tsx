@@ -10,23 +10,25 @@ import { cn } from "@/lib/utils";
 import { api } from "@/services/api";
 import type { Transcript } from "@/types/api";
 
-/** Records a short clip and turns it into text with Sarvam Saaras. Audio is not stored. */
+/** Records a short clip and turns it into text with Saaras or Dictate. Audio is not stored. */
 export function VoiceInput({
   label,
   maxSeconds,
   disabled,
   large,
+  dictate = false,
   onTranscript,
 }: {
   label: string;
   maxSeconds: number;
   disabled?: boolean;
   large?: boolean;
+  dictate?: boolean;
   onTranscript: (result: Transcript) => void;
 }) {
   const { t, language } = useI18n();
   const transcribe = useMutation({
-    mutationFn: (wav: Blob) => api.transcribe(wav, language),
+    mutationFn: (wav: Blob) => api.transcribe(wav, language, dictate),
     onSuccess: onTranscript,
   });
   const recorder = useRecorder(maxSeconds, (wav) => transcribe.mutate(wav));

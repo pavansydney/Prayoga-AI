@@ -112,6 +112,7 @@ class TranslationInput(BaseModel):
 
 
 class AIStatusOut(BaseModel):
+    planner: bool = False
     translation: bool
     key_present: bool
     generation: bool

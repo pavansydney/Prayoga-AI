@@ -68,6 +68,16 @@ export function AskStudio({ initial = "" }: { initial?: string }) {
         <p className="max-w-sm text-muted-foreground">{t("lab.how")}</p>
       </div>
 
+      <details className="mx-auto max-w-md rounded-2xl border bg-card px-4 py-3 text-left">
+        <summary className="cursor-pointer text-sm font-bold text-primary">{t("coach.guide")}</summary>
+        <p className="my-2 text-sm">{t("coach.script")}</p>
+        <audio className="w-full" controls preload="none" key={language} aria-label={t("coach.guide")}
+          src={`/guide/${language}.${language === "en-IN" ? "mp3" : "wav"}`} />
+        <p className="mt-2 text-xs text-muted-foreground">
+          {language === "en-IN" ? "Sarvam Bulbul" : "Sarvam Content Studio · Dubbing"}
+        </p>
+      </details>
+
       {status.data && !status.data.key_present && (
         <p className="rounded-2xl bg-orange/15 p-3 text-sm font-semibold text-orange-ink">{t("studio.noKey")}</p>
       )}
