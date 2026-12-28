@@ -5,6 +5,7 @@ import { ChevronRight, Compass, Flag, Mic, ScanLine } from "lucide-react";
 import Link from "next/link";
 import { ConceptArt } from "@/components/illustrations/concept-art";
 import { ErrorState, LoadingCards } from "@/components/layout/states";
+import { TalkLink } from "@/features/studio/talk-link";
 import { useI18n } from "@/hooks/use-i18n";
 import { useProfile } from "@/hooks/use-session";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ export default function HomePage() {
         <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </Link>
 
+      <TalkLink />
       <ul className="grid grid-cols-3 gap-3">
         {shortcuts.map(({ href, key, icon: Icon, tint }) => (
           <li key={href}>

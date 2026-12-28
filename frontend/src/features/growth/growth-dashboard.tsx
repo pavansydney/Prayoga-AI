@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { ComparisonRadar, WeeklyChart } from "@/features/growth/charts";
+import { TalkLink } from "@/features/studio/talk-link";
 import { useI18n } from "@/hooks/use-i18n";
 import { cn } from "@/lib/utils";
 import type { Growth, Mastery, Named } from "@/types/api";
@@ -13,6 +14,7 @@ export function GrowthDashboard({ data }: { data: Growth }) {
 
   return (
     <div className="space-y-5">
+      <TalkLink />
       <section className="surface grid gap-5 p-5 sm:grid-cols-[auto_1fr] sm:items-center">
         <ScoreRing score={overall.transfer_score} label={t("growth.transfer")} />
         <div className="space-y-3">

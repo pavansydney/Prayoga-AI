@@ -21,6 +21,18 @@ class Settings(BaseSettings):
     # "none" sends a null reasoning_effort (reasoning off): much faster and cheaper for short tasks.
     sarvam_llm_reasoning_effort: Literal["none", "low", "medium", "high"] = "none"
 
+    sarvam_voice_api_key: SecretStr = SecretStr("")
+    sarvam_voice_org_id: str = ""
+    sarvam_voice_workspace_id: str = ""
+    sarvam_voice_app_id: str = ""
+    ai_daily_voice_session_limit: int = 12
+
+    @property
+    def voice_agent_ready(self) -> bool:
+        return bool(self.voice_input_enabled and self.ai_daily_voice_session_limit > 0
+                    and self.sarvam_voice_api_key.get_secret_value().strip()
+                    and self.sarvam_voice_org_id and self.sarvam_voice_workspace_id and self.sarvam_voice_app_id)
+
     sarvam_planner_id: str = ""
     ai_generation_enabled: bool = True
     voice_input_enabled: bool = True

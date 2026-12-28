@@ -112,6 +112,7 @@ class TranslationInput(BaseModel):
 
 
 class AIStatusOut(BaseModel):
+    voice_agent: bool = False
     planner: bool = False
     translation: bool
     key_present: bool

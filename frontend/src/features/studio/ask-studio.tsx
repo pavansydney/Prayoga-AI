@@ -9,6 +9,7 @@ import { ChallengeStage } from "@/features/studio/challenge-stage";
 import { aiErrorKey } from "@/features/studio/errors";
 import { Companion } from "@/features/studio/visuals";
 import { VoiceInput } from "@/features/studio/voice-input";
+import { TalkLink } from "@/features/studio/talk-link";
 import { useI18n } from "@/hooks/use-i18n";
 import { api } from "@/services/api";
 import type { StudioChallenge } from "@/types/api";
@@ -68,6 +69,7 @@ export function AskStudio({ initial = "" }: { initial?: string }) {
         <p className="max-w-sm text-muted-foreground">{t("lab.how")}</p>
       </div>
 
+      <TalkLink />
       <details className="mx-auto max-w-md rounded-2xl border bg-card px-4 py-3 text-left">
         <summary className="cursor-pointer text-sm font-bold text-primary">{t("coach.guide")}</summary>
         <p className="my-2 text-sm">{t("coach.script")}</p>

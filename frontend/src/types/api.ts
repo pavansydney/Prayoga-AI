@@ -118,6 +118,7 @@ export interface Transcript {
 }
 
 export interface AIStatus {
+  voice_agent: boolean;
   planner: boolean;
   translation: boolean;
   key_present: boolean;

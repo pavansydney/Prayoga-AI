@@ -18,6 +18,7 @@ from app.core.errors import AIError
 from app.models import ApiUsage, new_id, utcnow
 
 SERVICE_LIMITS = {
+    "voice_session": "ai_daily_voice_session_limit",
     "llm": "ai_daily_llm_limit",
     "tts": "ai_daily_tts_limit",
     "stt": "ai_daily_stt_limit",

@@ -113,7 +113,7 @@ flowchart TD
 ## Sarvam AI Integrations
 
 PRAYOGA uses server-side Sarvam REST clients. The application keeps credentials out of the browser.
-The optional Voice Agents workstation requires a separate account configuration and SDK.
+For browser voice practice, set the four SARVAM_VOICE_* values in backend/.env and restart the backend and frontend. Sign in and choose **Home → Talk to PRAYOGA → Start voice practice** on localhost or HTTPS.
 See the [integration notes](docs/submission.md) for data handling, billing and verification limits.
 
 | Official product | Model identifier  | REST endpoint                                    | Live status          |

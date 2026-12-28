@@ -111,6 +111,7 @@ export const api = {
   },
   receiptExercise: (count: number, total: number, language: Language) =>
     aiPost<StudioChallenge>("/challenges/generate", { receipt: { count, total }, language }),
+  voiceSession: () => request<{ url: string; reference_id: string }>("/voice/session", { method: "POST" }),
   aiStatus: () => request<AIStatus>("/ai/status"),
   ask: (text: string) => aiPost<Understanding>("/ask/understand", { text }),
   generate: (input: { request?: string; concept?: string; context?: string; language: Language }) =>

@@ -16,12 +16,25 @@ from app.engines.spoken_numbers import extract_numbers
 from app.models import StudentProfile
 from app.schemas.studio import TranscriptOut
 from app.services import challenges, learning, presenter
+from app.services.ai.agent_session import sign_session
 from app.services.ai.deps import get_ai_settings, get_stt
 from app.services.ai.stt import SarvamSTTService
 from app.services.sarvam_tts import SarvamTextToSpeechService, get_tts_service
 from app.services.usage import AIAction, single_flight
 
 router = APIRouter(prefix="/voice", tags=["voice"])
+
+
+@router.post("/session")
+async def voice_session(
+    response: Response,
+    profile: StudentProfile = Depends(current_profile),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_ai_settings),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    with single_flight("voice_session", profile.id):
+        return await sign_session(AIAction(db, profile.id, settings))
 
 
 class SynthesizeInput(BaseModel):

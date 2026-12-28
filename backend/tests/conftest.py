@@ -6,6 +6,7 @@ from pathlib import Path
 os.environ["DATABASE_URL"] = f"sqlite:///{(Path(tempfile.mkdtemp()) / 'test.db').as_posix()}"
 # Overrides any real key in backend/.env so tests can never spend Sarvam credits.
 os.environ["SARVAM_API_KEY"] = ""
+os.environ["SARVAM_VOICE_API_KEY"] = ""
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
