@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, RotateCcw, Sparkles } from "lucide-react";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChallengeStage } from "@/features/studio/challenge-stage";
@@ -16,7 +17,7 @@ import type { StudioChallenge } from "@/types/api";
 
 
 /** Ask PRAYOGA: say what you want to learn and get a challenge built around it. */
-export function AskStudio({ initial = "" }: { initial?: string }) {
+export function AskStudio({ initial = "", autoStart = false }: { initial?: string; autoStart?: boolean }) {
   const { t, language } = useI18n();
   const status = useQuery({ queryKey: ["ai-status"], queryFn: api.aiStatus });
   const [text, setText] = useState(initial);
@@ -31,6 +32,15 @@ export function AskStudio({ initial = "" }: { initial?: string }) {
   const ask = (wanted: string) => {
     if (!request.isPending) request.mutate(wanted);
   };
+  // A topic tapped on the first screen starts once; removing the query stops a reload repeating it.
+  const started = useRef(false);
+  const { mutate } = request;
+  useEffect(() => {
+    if (!autoStart || started.current || !initial) return;
+    started.current = true;
+    mutate(initial);
+    window.history.replaceState(null, "", "/ask");
+  }, [autoStart, initial, mutate]);
   const maxSeconds = status.data?.max_recording_seconds ?? 20;
   const voiceEnabled = Boolean(status.data?.voice_input && status.data.key_present);
 
@@ -137,9 +147,13 @@ export function AskStudio({ initial = "" }: { initial?: string }) {
 
       {heard && <p className="text-sm text-muted-foreground">{t("studio.heard", { text: heard })} {t("studio.review")}</p>}
       {request.error && (
-        <p role="alert" className="rounded-2xl bg-destructive/10 p-3 text-sm font-semibold text-destructive">
-          {t(aiErrorKey(request.error))}
-        </p>
+        <div role="alert" className="space-y-2 rounded-2xl bg-destructive/10 p-3 text-sm font-semibold text-destructive">
+          <p>{t(aiErrorKey(request.error))}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="outline" onClick={() => ask(request.variables ?? "")}>{t("common.retry")}</Button>
+            <Link href="/discover" className="rounded-full px-4 py-2 font-bold text-primary underline">{t("nav.discover")}</Link>
+          </div>
+        </div>
       )}
     </div>
   );

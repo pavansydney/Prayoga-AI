@@ -7,32 +7,68 @@ description: Voice-first experiential learning app using Sarvam 105B, Saaras, Bu
 
 **PRAYOGA (ప్రయోగ): the world is your classroom.**
 
-A web app for students in Classes 5 to 10 that connects school concepts to everyday
-situations, then checks whether the student can apply the same idea somewhere new. It works
-in English, Telugu and Hindi.
-
 **Sarvam Year-End Hackathon · Learn a New Skill · Dvaya Labs**
 
-Can you recognize the same division problem on a receipt, a cricket scoreboard and a data plan?
-Start **Ask PRAYOGA**. Explain how you solved each problem.
-A correct guess prompts another question. Growth separates the method you verified
-independently from work that needed help.
+[**Try it live**](https://prayoga-ai-dev-5cfc.centralindia.cloudapp.azure.com/) (no sign-up: tap Cricket, Shopping,
+Cooking or Space) · [Demo script](docs/demo-script.md) · [Short demo](docs/demos/prayoga-demo-15s-latest.mp4)
+
+> A student can score full marks in mathematics and still struggle to understand a discount at a shop.
+
+PRAYOGA measures whether a student can **use** a skill, not only whether they got one answer right:
+
+1. **Learn** through something they love, spoken or typed in Telugu, Hindi or English.
+2. **Explain** the method. "I just guessed it" is not accepted; the tutor asks which operation and why.
+3. **Transfer** the same idea to a different part of life, without help.
+4. **See evidence** in a skill passport built only from first attempts in each setting.
+
+### Why not just ask a general AI assistant?
+
+A chatbot can explain percentages with cricket. PRAYOGA also checks every number with exact arithmetic,
+rejects impossible situations (wins can never exceed matches played), refuses to count guesses or assisted
+work as independent, remembers possible misconceptions and asks the student to prove the idea somewhere new.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    S[Student<br/>voice or text] --> W[Next.js]
+    W --> A[FastAPI]
+    A --> G[105B authors problem]
+    G --> R[105B solves it independently]
+    R --> V{Server checks<br/>arithmetic, units,<br/>real-world limits}
+    V -->|reject| G
+    V --> L[105B writes en, te, hi]
+    L --> C[Challenge]
+    A --> STT[Saaras / Dictate]
+    A --> TTS[Bulbul]
+    A --> TR[Translate]
+    A --> D[Document AI receipts]
+    A --> VA[Voice Agents]
+    A --> MA[Managed Agents]
+    A --> P[Prism / Token Factory]
+    C --> E[Reasoning check] --> SP[Skill passport]
+```
+
+The language model never decides correctness. The backend evaluates both solutions with bounded rational
+arithmetic and requires exact agreement before a student sees a question.
+
+## Product notes
+
+A web app for students in Classes 5 to 10 that connects school concepts to everyday situations.
 
 **Use your own numbers.** In Scan, crop a single receipt line showing multiple identical
 items. Hide all personal details. After you explicitly send the crop, Sarvam Document AI
-extracts quantity and line total. Check both values, then generate a new unit-price exercise.
-The story may use a different item. Only confirmed numbers enter the maths problem.
+extracts quantity and line total. Confirm both numbers. Leave the goal empty for unit pricing
+or enter a goal such as discounted unit price. An extra condition can be hypothetical.
+The story may use a different item. Avoid personal information in the goal.
 
-[Try the Azure pilot](https://prayoga-ai-dev-5cfc.centralindia.cloudapp.azure.com/) · [Watch the short demo](docs/demos/prayoga-demo-15s-latest.mp4)
-
-The hosted pilot may lag behind this branch. Run the current source for the new coaching and planner features.
 AI features require backend credentials. [Submission walkthrough and setup](docs/submission.md).
 [Setup](#setup) · [Verification notes](docs/day3-demo.md) · [Scoring](docs/scoring-methodology.md)
 
 **For evaluators:** see [Sarvam AI Integrations](#sarvam-ai-integrations) for endpoints, source
 files, sample requests and reproduction steps.
 
-## Try a skill in two settings
+## Demonstrate transfer across three settings
 
 1. Open **Ask PRAYOGA** and ask for a unit rate on a bike trip. Solve the generated
    question and explain why you chose that operation.
@@ -42,6 +78,13 @@ files, sample requests and reproduction steps.
    agree on enough valid points. It explores the formula, not physical feasibility.
 3. Choose a fresh setting, such as a train journey, or let Sarvam choose. Explain
    the method again. The count reflects independent explanations in distinct settings.
+4. Choose **Plan my next steps** for an AI-generated observation task. A separate Sarvam
+   review checks whether the two measurements fit the skill. Enter two distinct positive
+   measurements to create a problem. The server checks the quantities and solves the problem.
+5. Reopen the lesson in **Missions**. Check the skill passport in **Growth**. The baseline
+   is the first attempted setting. Two additional real-world settings need correct first
+   answers with verified methods and no help to demonstrate transfer. This is a practice
+   indicator. It cannot establish retention or a causal learning gain.
    Slider movements never award mastery or send extra requests to Sarvam.
 
 ## Ask PRAYOGA
@@ -315,14 +358,13 @@ Rate limits, error codes and validation rules are in
 * **Onboarding:** language, class, interests and goals with an optional warm-up
 * **Ask PRAYOGA:** spoken or typed requests, personalized challenges, spoken answers,
   reasoning feedback, adaptive hints and transfer to a new setting with a concept journey
-* **Challenges:** 40 curated questions across 12 concepts in maths, physics and everyday
-  science, with multiple-choice, numeric, slider and prediction formats, hints and a "why"
-  check, plus AI-generated quantitative questions without a fixed topic list
-* **Listen button:** reads questions, hints, explanations and tutor feedback aloud
-* **Discovery feed:** ordered by a weighted formula, with a stopping point after five cards
-* **Growth:** personal history, charts and experimental knowledge transfer indicators
-* **Scan:** real receipt extraction plus an object index and multilingual keyword search
-* **Missions:** six safe activities; numeric submissions are checked by rules
+* **Challenges** use Sarvam to write and independently review quantitative problems.
+  Backend arithmetic checks expression agreement. Older content stays available for saved history.
+* **Listen** reads questions, hints, explanations and tutor feedback aloud.
+* **Discover** creates an exercise on demand using profile interests or a chosen concept.
+* **Growth** shows the first attempt per setting alongside the longer-term indicators.
+* **Scan** supports receipt extraction and open-ended descriptions.
+* **Missions** lists recent generated lessons, worked solutions and practice plans.
 * **Profile:** language switching, light and dark themes, data deletion
 
 ## Not implemented
@@ -353,8 +395,7 @@ Browser (records 16 kHz WAV; never sees the API key)
 ## Setup
 
 You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/), Node.js 20.9 or later, and
-a Sarvam API key for voice and AI stories. Without a key the app still runs with curated
-questions in Discover.
+a Sarvam API key for new challenges. Without credentials the app reports that generation is unavailable.
 
 ### 1. Backend
 
@@ -441,4 +482,4 @@ session expiry.
 * [Scoring methodology](docs/scoring-methodology.md)
 * [Sarvam integration](docs/sarvam-integration.md)
 * [Day 3 demo script](docs/day3-demo.md)
-* [Day 2 demo script](docs/demo-script.md)
+* [Demo script](docs/demo-script.md)

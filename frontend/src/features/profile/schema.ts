@@ -17,7 +17,7 @@ export const profileSchema = z.object({
     .max(30, "validation.nickname")
     .regex(/^[^<>@]*$/, "validation.nickname"),
   grade: z.number().int().min(5).max(10),
-  interests: z.array(z.string()).min(1, "validation.interests"),
+  interests: z.array(z.string()).max(11),
   goals: z.array(z.string()),
 });
 

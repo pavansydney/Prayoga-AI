@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { ComparisonRadar, WeeklyChart } from "@/features/growth/charts";
+import { SkillPassport } from "@/features/studio/skill-passport";
 import { TalkLink } from "@/features/studio/talk-link";
 import { useI18n } from "@/hooks/use-i18n";
 import { cn } from "@/lib/utils";
@@ -14,7 +15,11 @@ export function GrowthDashboard({ data }: { data: Growth }) {
 
   return (
     <div className="space-y-5">
+      <SkillPassport />
       <TalkLink />
+      <details className="surface p-4">
+        <summary className="cursor-pointer font-bold text-primary">{t("skill.stats")}</summary>
+        <div className="space-y-5 pt-4">
       <section className="surface grid gap-5 p-5 sm:grid-cols-[auto_1fr] sm:items-center">
         <ScoreRing score={overall.transfer_score} label={t("growth.transfer")} />
         <div className="space-y-3">
@@ -76,34 +81,10 @@ export function GrowthDashboard({ data }: { data: Growth }) {
         <Chips title={t("growth.strengths")} items={data.strengths} empty={t("growth.strengthsEmpty")} tone="bg-success/15 text-success-ink" />
         <Chips title={t("growth.improve")} items={data.improvements} empty={t("growth.improveEmpty")} tone="bg-orange/15 text-orange-ink" />
       </div>
+        </div>
+      </details>
 
-      {data.recommended.length > 0 && (
-        <Panel title={t("growth.recommended")}>
-          <ul className="space-y-2">
-            {data.recommended.map((c) => (
-              <li key={c.id}>
-                <Link href={`/challenge/${c.id}`} className="block rounded-2xl bg-muted p-3 font-semibold">
-                  {c.title}
-                  <span className="block text-xs font-normal text-muted-foreground">{c.concept.name}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-      {data.recommended_missions.length > 0 && (
-        <Panel title={t("growth.recommendedMissions")}>
-          <ul className="space-y-2">
-            {data.recommended_missions.map((m) => (
-              <li key={m.id}>
-                <Link href={`/missions/${m.id}`} className="block rounded-2xl bg-muted p-3 font-semibold">
-                  {m.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
+      <Link className="block rounded-2xl bg-secondary p-4 font-bold" href="/missions">{t("path.roadmap")} →</Link>
     </div>
   );
 }

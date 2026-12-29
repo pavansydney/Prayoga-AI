@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SpeakButton } from "@/features/challenge/speak-button";
 import { aiErrorKey } from "@/features/studio/errors";
+import { Mission, SkillPassport } from "./skill-passport";
+import { VoiceTutor } from "./voice-tutor";
 import { ExperimentLab } from "@/features/studio/experiment";
 import { Companion, Givens, JourneyStrip } from "@/features/studio/visuals";
 import { VoiceInput } from "@/features/studio/voice-input";
@@ -54,6 +56,8 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
     client.invalidateQueries({ queryKey: ["challenge", id] });
     client.invalidateQueries({ queryKey: ["journey"] });
     client.invalidateQueries({ queryKey: ["growth"] });
+    client.invalidateQueries({ queryKey: ["passport"] });
+    client.invalidateQueries({ queryKey: ["resume", id] });
   };
   const evaluate = useMutation({
     mutationFn: (input: { answer?: string; explanation?: string }) => api.evaluate(id, input),
@@ -70,9 +74,10 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
       refresh();
     },
   });
+  const [talk, setTalk] = useState(false);
   const [setting, setSetting] = useState("");
   const transfer = useMutation({
-    mutationFn: () => api.transfer(id, setting.trim()),
+    mutationFn: (values: string) => api.transfer(id, values ? "" : setting.trim(), values),
     onSuccess: (next) => {
       onMove(next);
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -88,16 +93,23 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
 
   const solved = challenge.status === "solved" || result?.answer_correct === true;
   const gaveUp = !!revealed || challenge.status === "revealed";
-  const explaining = solved && !gaveUp && result?.next_action === "explain_reasoning";
+  const explaining = solved && !gaveUp && (result ? result.next_action === "explain_reasoning" : data.explain);
+  const series = result?.experiments ?? data.experiments;
+  const localized = useQuery({
+    queryKey: ["solution", id, language],
+    queryFn: () => api.resume(id),
+    enabled: (gaveUp || (solved && !explaining)) && language !== (result?.language ?? data.challenge.language),
+  });
   const done = gaveUp || (solved && !explaining);
   const feedback = result && result.language === language ? result : null;
   const busy = evaluate.isPending || hint.isPending || reveal.isPending || transfer.isPending;
   const error = evaluate.error ?? hint.error ?? reveal.error ?? transfer.error ?? save.error;
   const steps = journey.data?.steps ?? data.journey.steps;
-  const independent = steps.filter((step) => step.method === "independent").length;
+  const independent = new Set(steps.filter((step) => step.method === "independent").map(step => step.context)).size;
   const phase = done ? 2 : explaining ? 1 : 0;
   const completed = (journey.data?.steps.filter((s) => s.status === "solved").length ?? 0) >= 2;
-  const explanationText = revealed?.explanation ?? feedback?.explanation;
+  const explanationText = language !== (result?.language ?? data.challenge.language)
+    ? localized.data?.solution : revealed?.explanation ?? feedback?.explanation ?? data.solution;
 
   const submit = (input: { answer?: string; explanation?: string }) => {
     if (!evaluate.isPending) evaluate.mutate(input);
@@ -109,7 +121,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
         {(["lab.path", "lab.explain", "lab.test"] as const).map((key, i) => (
           <li key={key} aria-current={phase === i ? "step" : undefined}
             className={cn("rounded-xl border px-1 py-2", i === phase ? "bg-primary text-white" : "bg-card")}>
-            {i + 1} · {t(i === 2 && done && !result?.experiments?.length ? "challenge.explanation" : key)}
+            {i + 1} · {t(i === 2 && done && !series?.length ? "challenge.explanation" : key)}
           </li>
         ))}
       </ol>
@@ -119,6 +131,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap gap-2">
               <Badge variant="secondary">{challenge.concept.name}</Badge>
+              <Badge variant="outline">{t("path.level")} {challenge.difficulty}</Badge>
               {challenge.context_key && <Badge variant="outline">{challenge.setting ?? challenge.context_key.replaceAll("-", " ")}</Badge>}
               <Badge variant="outline">{t(`challenge.context.${challenge.context_type}`)}</Badge>
             </div>
@@ -228,7 +241,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
             {feedback.answer_correct !== null && (
               <p className={cn("flex items-center gap-2 font-bold", feedback.answer_correct ? "text-success-ink" : "text-orange-ink")}>
                 {feedback.answer_correct && <CheckCircle2 className="size-5" aria-hidden="true" />}
-                {t(feedback.answer_correct ? "challenge.correct" : "challenge.notYet")}
+                {t(feedback.answer_correct ? "path.correct" : "challenge.notYet")}
               </p>
             )}
             {feedback.next_action === "explain_reasoning" && feedback.reasoning_status !== "insufficient_evidence" && (
@@ -275,7 +288,8 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
 
       {explaining && (
         <section className="surface space-y-3 p-5" aria-label={t("studio.explain")}>
-          <h3 className="font-bold">{t("studio.explain")}</h3>
+          <h3 className="font-bold">{t("path.teach")}</h3>
+          <p>{challenge.concept.name} · {t("studio.explain")}</p>
           {voiceEnabled && (
             <VoiceInput
               dictate
@@ -306,7 +320,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
             >
               {t("studio.sendExplanation")}
             </Button>
-            <Button variant="link" className="h-11 text-muted-foreground" disabled={busy} onClick={() => transfer.mutate()}>
+            <Button variant="link" className="h-11 text-muted-foreground" disabled={busy} onClick={() => transfer.mutate("")}>
               {t("studio.skipExplanation")}
             </Button>
             <Button variant="outline" disabled={busy} onClick={() => reveal.mutate()}>
@@ -323,6 +337,23 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
       )}
 
       {done && (
+        <>
+        <section className="surface space-y-3 border-2 border-orange/60 p-5 text-center">
+          <p className="text-xl font-extrabold">
+            {gaveUp ? t("next.revealed") : `🎉 ${t("next.won", { skill: challenge.concept.name })}`}
+          </p>
+          <p className="font-semibold text-muted-foreground">{t("next.question")}</p>
+          <Button className="h-auto min-h-14 w-full whitespace-normal rounded-full text-base font-bold" disabled={busy || talk} onClick={() => transfer.mutate("")}>
+            {transfer.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
+            {t(transfer.isPending ? "studio.finding" : "next.go")}
+          </Button>
+          <details className="text-left text-sm">
+            <summary className="cursor-pointer font-semibold text-primary">{t("next.setting")}</summary>
+            <Input className="mt-2" disabled={transfer.isPending} maxLength={80} value={setting} aria-label={t("lab.setting")}
+              onChange={(e) => setSetting(e.target.value)} placeholder={t("lab.choose")} />
+          </details>
+          <p className="text-sm font-semibold text-teal-ink">{t("lab.evidence", { n: independent })}</p>
+        </section>
         <section className="surface space-y-3 p-5">
           {revealed && <p className="rounded-2xl bg-secondary p-3 font-bold">{t("challenge.answerIs", { answer: revealed.answer })}</p>}
           {explanationText && (
@@ -332,35 +363,44 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
               <SpeakButton key={`explain:${language}`} challengeId={id} part="explanation" language={language} compact />
             </div>
           )}
-          {!!result?.experiments?.length && (
-            <ExperimentLab series={result.experiments} challenge={challenge} />
+          {!!series?.length && (
+            <ExperimentLab series={series} challenge={challenge} />
           )}
-          <p className="text-sm font-semibold text-teal-ink">{t("lab.evidence", { n: independent })}</p>
-          {status.data?.planner && solved && !gaveUp && (
-            <CoachCard key={id + language} id={id} kind="plan" disabled={busy} />
-          )}
-          {completed && (
-            <a className="block rounded-2xl bg-secondary p-4 font-bold text-teal-ink" href="/growth">
-              {t("growth.title")} →
-            </a>
-          )}
-          <label className="block space-y-2 text-sm font-semibold">
-            <span>{t("lab.setting")}</span>
-            <Input disabled={transfer.isPending} maxLength={80} value={setting}
-              onChange={(e) => setSetting(e.target.value)} placeholder={t("lab.choose")} />
-          </label>
-          <Button className="min-h-12 h-auto w-full whitespace-normal rounded-full font-bold" disabled={transfer.isPending} onClick={() => transfer.mutate()}>
-            {transfer.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-            {t(transfer.isPending ? "studio.finding" : "lab.transfer")}
-          </Button>
+          <details className="space-y-3 rounded-2xl border p-3">
+            <summary className="cursor-pointer text-sm font-bold text-primary">{t("next.more")}</summary>
+            <div className="space-y-3 pt-3">
+              <SkillPassport concept={data.journey.concept_id} />
+              <Mission key={"mission-" + id + language} id={id} busy={busy || talk} onMove={values => transfer.mutate(values)} />
+              {status.data?.voice_agent && (
+                <Button variant="outline" className="min-h-11 w-full" disabled={busy} onClick={() => setTalk(!talk)}>
+                  {t(talk ? "path.close" : "talk.title")}
+                </Button>
+              )}
+              {talk && <VoiceTutor lesson={{
+                skill: challenge.concept.name, setting: challenge.setting ?? "",
+                question: challenge.question, independent_settings: String(independent),
+                last_method: steps.find(s => s.challenge_id === id)?.method ?? "unchecked",
+                misconception: result?.identified_misconception ?? data.gap ?? "",
+              }} />}
+              {status.data?.planner && solved && !gaveUp && (
+                <CoachCard key={id + language} id={id} kind="plan" disabled={busy} />
+              )}
+              {completed && (
+                <a className="block rounded-2xl bg-secondary p-4 font-bold text-teal-ink" href="/growth">
+                  {t("growth.title")} →
+                </a>
+              )}
+            </div>
+          </details>
         </section>
+        </>
       )}
 
       {journey.data && (
         <JourneyStrip
           journey={{
             ...journey.data,
-            steps: journey.data.steps.map((s) => ({ ...s, current: s.context === challenge.context_key })),
+            steps: journey.data.steps.map((s) => ({ ...s, current: s.challenge_id === id })),
           }}
         />
       )}

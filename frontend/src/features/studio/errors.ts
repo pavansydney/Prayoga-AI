@@ -10,6 +10,7 @@ const KEYS: Record<string, MessageKey> = {
   provider_rate_limited: "studio.error.rate_limited",
   daily_limit: "studio.error.daily_limit",
   disabled: "studio.error.disabled",
+  observations: "path.measure",
   receipt_line: "scan.lineError",
   unsupported_image: "scan.lineError",
   validation_failed: "studio.generationError",

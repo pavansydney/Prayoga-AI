@@ -3,15 +3,15 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { ConceptArt } from "@/components/illustrations/concept-art";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { Logo } from "@/components/layout/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Diagnostic } from "@/features/onboarding/diagnostic";
+import { QuickStart } from "@/features/onboarding/quick-start";
 import { GoalPicker, GradePicker, InterestPicker } from "@/features/profile/pickers";
 import { profileSchema, type ProfileForm } from "@/features/profile/schema";
 import { LANGUAGE_OPTIONS, useI18n } from "@/hooks/use-i18n";
@@ -70,22 +70,7 @@ export function OnboardingFlow() {
         {done ? (
           <Diagnostic />
         ) : step === -1 ? (
-          <div className="space-y-6 text-center">
-            <div className="surface overflow-hidden">
-              <ConceptArt concept="airflow" className="w-full" />
-            </div>
-            <div className="space-y-2">
-              <h1 className="text-3xl font-extrabold">{t("onboarding.welcome")}</h1>
-              <p className="text-lg font-semibold text-primary">{t("app.tagline")}</p>
-              <p className="text-muted-foreground">{t("onboarding.welcomeText")}</p>
-            </div>
-            <div className="space-y-3">
-              <Button className="h-12 w-full rounded-full font-bold" onClick={() => setStep(0)}>
-                <Sparkles aria-hidden="true" />
-                {t("onboarding.start")}
-              </Button>
-            </div>
-          </div>
+          <QuickStart onProfile={() => setStep(0)} />
         ) : (
           <form
             noValidate

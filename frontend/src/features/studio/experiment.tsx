@@ -46,6 +46,9 @@ function Trial({ experiment, challenge, reset }: { experiment: Experiment; chall
   const expected = points[target].y > base.y ? "up" : "down";
   const max = Math.max(...points.map((p) => p.y));
   const unit = challenge.unit ?? "";
+  const min = Math.min(...points.map(p => p.y));
+  const x = (value: number) => 12 + 296 * (value - points[0].x) / (points.at(-1)!.x - points[0].x);
+  const y = (value: number) => 99 - 88 * (value - min) / (max - min);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/10 p-4">
@@ -71,6 +74,18 @@ function Trial({ experiment, challenge, reset }: { experiment: Experiment; chall
             {t(prediction === expected ? "lab.correct" : "lab.compare")} {base.x} → {points[target].x}
             {" · "}{base.y} → {points[target].y} {unit}
           </p>
+          <figure className="rounded-2xl bg-white/5 p-3">
+            <svg viewBox="0 0 320 110" className="w-full" aria-hidden>
+              <path d="M12 10V99H308 M12 55H308" fill="none" stroke="white" opacity=".18" />
+              <polyline points={points.map(p => x(p.x) + "," + y(p.y)).join(" ")} fill="none" stroke="#67e8db" strokeWidth="2" />
+              {points.map(p => <circle key={p.x} cx={x(p.x)} cy={y(p.y)} r="3" fill="#67e8db" />)}
+              <circle cx={x(base.x)} cy={y(base.y)} r="7" fill="none" stroke="white" strokeWidth="2" />
+              <circle cx={x(current.x)} cy={y(current.y)} r="5" className="fill-orange motion-safe:transition-all" />
+            </svg>
+            <figcaption className="flex justify-between gap-2 text-xs tabular-nums">
+              <span>{points[0].x}</span><span>{given.label} → {unit || challenge.concept.name}</span><span>{points.at(-1)!.x}</span>
+            </figcaption>
+          </figure>
           <div aria-live="polite" className="space-y-3">
             {[base, current].map((point, i) => (
               <div key={i}>

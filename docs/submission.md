@@ -4,6 +4,13 @@
 
 ## What to show
 
+Use the live pilot for the skill passport. Tap a topic on the first screen, then follow the [demo script](demo-script.md). After the first teach-back, open **More ways to learn** for **Plan my next steps**. A correct guess followed by a repair stays assisted.
+Browser calls can receive skill, question, setting, method status, independent-setting
+count and the last detected misconception as agent variables. The hosted agent must
+use those variables in its instructions. The app does not grade the call. Confirm
+the deployed agent responds to the lesson before demonstrating contextual voice.
+
+
 A correct answer can come from a guess. PRAYOGA asks learners to explain how they got there and tests whether the same idea makes sense in a new setting. Learners can use English, Telugu or Hindi. Numerical correctness comes from server-side arithmetic. Language and reasoning judgments can still be wrong.
 
 ### Judge walkthrough on the current source
@@ -16,7 +23,7 @@ A correct answer can come from a guess. PRAYOGA asks learners to explain how the
 
 ## Release configuration
 
-Follow the [README](../README.md) for the local app. The current Azure pilot is an earlier build. Publish frontend and backend together before recording the final walkthrough. The checked-in audio guides need no extra provisioning.
+Follow the [README](../README.md) for the local app. The Azure pilot runs the current build. Record the walkthrough from it and follow the [demo script](demo-script.md). The checked-in audio guides need no extra provisioning.
 
 - **Prism and Token Factory** use the existing server-side SARVAM_API_KEY. Each optional coaching request consumes two LLM reservations. [Code](../backend/app/services/ai/coaching.py) · [Decisions API](https://docs.sarvam.ai/api/token-factory/decisions-api) · [Token Factory](https://docs.sarvam.ai/api/token-factory).
 - **Dictate** uses the learner's short WAV only when they ask to speak a method. It shares the speech input quota. Saaras still handles learning requests and numeric answers. The text is editable before evaluation. PRAYOGA does not save the recording. [Code](../backend/app/services/ai/stt.py) · [Dictate](https://docs.sarvam.ai/api/api-guides-tutorials/dictate/overview).

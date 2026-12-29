@@ -178,6 +178,11 @@ htmlcov/
 *.sqlite
 *.sqlite3
 
+# Azure AppOnboard session data (may contain deployment secrets)
+.copilot-azure/
+
 # Next.js
 next-env.d.ts
 .vercel
+*.bicep
+infra/

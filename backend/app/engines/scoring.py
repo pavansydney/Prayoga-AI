@@ -41,6 +41,8 @@ class RoundRecord:
 
     @property
     def independent(self) -> bool:
+        if self.evidence_key.startswith("gen:") and not self.reasoning_correct:
+            return False
         return bool(self.first_correct) and not self.first_assisted and (
             self.reasoning_score is None or self.reasoning_score >= 70
         )
@@ -83,7 +85,9 @@ def latest_evidence(rounds: Iterable[RoundRecord]) -> list[RoundRecord]:
             continue
         key = record.evidence_key or record.challenge_id
         previous = accepted.get(key)
-        if previous is None or record.started_at - previous.started_at >= EVIDENCE_WINDOW:
+        if previous is None or (
+            not record.evidence_key.startswith("gen:") and record.started_at - previous.started_at >= EVIDENCE_WINDOW
+        ):
             accepted[key] = record
     return list(accepted.values())
 
@@ -123,7 +127,8 @@ def concept_mastery(concept_id: str, rounds: Iterable[RoundRecord]) -> ConceptMa
     unfamiliar = _percent(r.independent for r in by_context["unfamiliar"])
     reasoning = _reasoning_quality(evidence)
     # One explanation must never stand in for an entire generated journey.
-    explained = [r for r in evidence if r.independent and r.reasoning_correct]
+    generated = sorted((r for r in evidence if r.evidence_key.startswith("gen:")), key=lambda r: r.started_at)
+    explained = [r for r in generated[1:] if r.independent and r.reasoning_correct and r.context_type != "academic"]
     needs_method = any(r.evidence_key.startswith("gen:") for r in evidence) and (
         len({r.context_key or r.context_type for r in explained}) < 2
         or not any(r.context_type == "unfamiliar" for r in explained)

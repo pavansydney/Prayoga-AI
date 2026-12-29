@@ -75,7 +75,7 @@ export function JourneyStrip({ journey }: { journey: Journey }) {
           const Icon = step.status === "solved" ? CheckCircle2 : step.current ? CircleDot : CircleDashed;
           return (
             <li
-              key={step.context}
+              key={step.challenge_id}
               aria-current={step.current ? "step" : undefined}
               className={cn(
                 "flex min-w-24 shrink-0 flex-col items-center gap-1 rounded-2xl border p-2 text-center text-xs font-semibold",

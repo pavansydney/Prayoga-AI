@@ -73,10 +73,14 @@ export interface Understanding {
 export interface Journey {
   concept_id: string;
   concept: string;
-  steps: { context: StudioContext; title: string; status: "new" | "tried" | "solved"; current: boolean; method: "independent" | "assisted" | "unchecked" | null }[];
+  steps: { challenge_id: string; context: StudioContext; title: string; status: "new" | "tried" | "solved"; current: boolean; method: "independent" | "assisted" | "unchecked" | null }[];
 }
 
 export interface StudioChallenge {
+  explain?: boolean;
+  gap?: string | null;
+  solution?: string | null;
+  experiments?: Experiment[];
   challenge: Challenge;
   journey: Journey;
   ai_error: string | null;

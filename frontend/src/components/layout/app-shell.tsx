@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartColumnIncreasing, Compass, Flag, House, Mic, ScanLine, UserRound } from "lucide-react";
+import { ChartColumnIncreasing, Flag, Mic, ScanLine, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
@@ -11,11 +11,10 @@ import { useProfile } from "@/hooks/use-session";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/home", key: "nav.home", icon: House },
-  { href: "/discover", key: "nav.discover", icon: Compass },
-  { href: "/scan", key: "nav.scan", icon: ScanLine },
-  { href: "/missions", key: "nav.missions", icon: Flag },
-  { href: "/growth", key: "nav.growth", icon: ChartColumnIncreasing },
+  { href: "/ask", key: "nav.learn", icon: Mic },
+  { href: "/scan", key: "nav.explore", icon: ScanLine },
+  { href: "/missions", key: "nav.journey", icon: Flag },
+  { href: "/growth", key: "nav.skills", icon: ChartColumnIncreasing },
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -41,17 +40,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Logo />
         </Link>
         <nav aria-label={t("nav.main")} className="mt-6 flex flex-col gap-1">
-          <Link
-            href="/ask"
-            aria-current={isActive("/ask") ? "page" : undefined}
-            className={cn(
-              "mb-2 flex items-center gap-3 rounded-2xl bg-orange px-3 py-3 font-bold text-navy transition-colors hover:bg-orange/90",
-              isActive("/ask") && "ring-4 ring-orange/30",
-            )}
-          >
-            <Mic className="size-5" aria-hidden="true" />
-            {t("nav.ask")}
-          </Link>
           {NAV.map(({ href, key, icon: Icon }) => (
             <Link
               key={href}
@@ -60,8 +48,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className={cn(
                 "flex items-center gap-3 rounded-2xl px-3 py-3 font-semibold text-muted-foreground transition-colors hover:bg-muted",
                 isActive(href) && "bg-secondary text-primary",
-                href === "/scan" && "my-1 bg-primary text-primary-foreground hover:bg-primary/90",
-                href === "/scan" && isActive(href) && "bg-primary text-primary-foreground ring-4 ring-primary/25",
+                href === "/ask" && "mb-2 bg-orange font-bold text-navy hover:bg-orange/90",
+                href === "/ask" && isActive(href) && "bg-orange text-navy ring-4 ring-orange/30",
               )}
             >
               <Icon className="size-5" aria-hidden="true" />
@@ -83,14 +71,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Logo className="[&>span]:hidden sm:[&>span]:inline" />
           </Link>
           <div className="ml-auto flex items-center gap-2">
-            <Link
-              href="/ask"
-              aria-label={t("nav.ask")}
-              aria-current={isActive("/ask") ? "page" : undefined}
-              className="grid size-10 place-items-center rounded-full bg-orange text-navy lg:hidden"
-            >
-              <Mic className="size-5" aria-hidden="true" />
-            </Link>
             <LanguageSwitcher />
             <span className="lg:hidden">{avatar}</span>
           </div>
@@ -110,7 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label={t("nav.main")}
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <ul className="mx-auto grid max-w-lg grid-cols-5">
+        <ul className="mx-auto grid max-w-lg grid-cols-4">
           {NAV.map(({ href, key, icon: Icon }) => (
             <li key={href} className="flex justify-center">
               <Link
@@ -121,8 +101,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   isActive(href) && "text-primary",
                 )}
               >
-                {href === "/scan" ? (
-                  <span className="-mt-7 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background">
+                {href === "/ask" ? (
+                  <span className="-mt-7 grid size-14 place-items-center rounded-full bg-orange text-navy shadow-lg ring-4 ring-background">
                     <Icon className="size-7" aria-hidden="true" />
                   </span>
                 ) : (

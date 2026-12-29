@@ -22,8 +22,12 @@ class ReceiptLine(BaseModel):
     count: int = Field(ge=2, le=1000)
 
 
+class ReceiptRequest(ReceiptLine):
+    goal: str | None = Field(default=None, min_length=2, max_length=120)
+
+
 class GenerateInput(BaseModel):
-    receipt: ReceiptLine | None = None
+    receipt: ReceiptRequest | None = None
     request: str | None = Field(default=None, min_length=2, max_length=500)
     concept: str | None = Field(default=None, min_length=1, max_length=64)
     context: str | None = Field(default=None, min_length=1, max_length=80)
@@ -36,6 +40,7 @@ class GenerateInput(BaseModel):
 
 
 class JourneyStep(BaseModel):
+    challenge_id: str
     context: str
     title: str
     status: Literal["new", "tried", "solved"]
@@ -56,6 +61,7 @@ class StudioChallengeOut(BaseModel):
 
 
 class TransferInput(BaseModel):
+    observations: str = Field(default="", max_length=180)
     setting: str = Field(default="", max_length=80)
 
 

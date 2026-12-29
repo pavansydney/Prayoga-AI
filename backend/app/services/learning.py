@@ -7,6 +7,7 @@ from app.content.catalog import CHALLENGE_BY_ID
 from app.content.schema import Challenge
 from app.engines.evaluation import Evaluation, evaluate
 from app.engines.scoring import EVIDENCE_WINDOW, RoundRecord
+from app.engines.semantics import eligible
 from app.models import ChallengeAttempt, ChallengeRound, GeneratedChallenge, utcnow
 
 # A resolved challenge only counts as new evidence again after this gap (spaced revision).
@@ -150,7 +151,7 @@ def round_records(db: Session, profile_id: str) -> list[RoundRecord]:
     for row in db.scalars(select(ChallengeRound).where(ChallengeRound.profile_id == profile_id)):
         challenge = CHALLENGE_BY_ID.get(row.challenge_id)
         ai = generated.get(row.challenge_id)
-        if challenge is None and ai is None:
+        if challenge is None and (ai is None or not eligible(ai)):
             continue
         own = attempts.get(row.id, [])
         records.append(
@@ -158,8 +159,10 @@ def round_records(db: Session, profile_id: str) -> list[RoundRecord]:
                 challenge_id=row.challenge_id,
                 concept_id=row.concept_id,
                 context_type=row.context_type,
-                first_correct=row.first_correct,
-                first_assisted=row.first_assisted,
+                first_correct=(
+                    False if ai and row.revealed_at and row.first_correct is None else row.first_correct
+                ),
+                first_assisted=row.first_assisted or bool(ai and (row.revealed_at or row.hints_used)),
                 hints_used=row.hints_used,
                 attempts_count=row.attempts_count,
                 correct_attempts=sum(a.is_correct for a in own),

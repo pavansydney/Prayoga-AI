@@ -4,6 +4,9 @@ export class ConversationAgent {
   constructor(options: {
     apiKey: "";
     config: {
+      agent_variables?: Record<string, string>;
+      initial_bot_message?: string;
+      initial_language_name?: string;
       sign: () => Promise<{url: string; reference_id: string}>;
       user_identifier_type: "custom"; user_identifier: string;
       interaction_type: "call"; input_sample_rate: number; output_sample_rate: number;

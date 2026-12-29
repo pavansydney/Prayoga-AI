@@ -27,7 +27,7 @@ def compute(expression: str, givens: list[float]) -> Fraction:
                 raise ValueError("invalid literal")
             value = Fraction(token)
             if value not in inputs and value not in constants:
-                raise ValueError("unstated number")
+                raise ValueError("unstated number: use only story numbers and write p% as p/100")
             used.add(value)
         elif isinstance(node, ast.BinOp):
             a, b = visit(node.left), visit(node.right)

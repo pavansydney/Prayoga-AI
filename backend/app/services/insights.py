@@ -12,7 +12,7 @@ from app.content.concepts import CONCEPTS
 from app.content.missions import MISSIONS
 from app.engines.recommendation import Recommendation, recommend
 from app.engines.scoring import ConceptMastery, RoundRecord, concept_mastery, overall_summary
-from app.models import ChallengeAttempt, MissionSubmission, SavedDiscovery, StudentProfile, utcnow
+from app.models import ChallengeAttempt, GeneratedChallenge, MissionSubmission, SavedDiscovery, StudentProfile, utcnow
 from app.schemas import ChallengeOut, DayActivity, GrowthOut, MasteryOut, MisconceptionOut, Named, Overall
 from app.services import challenges, learning, presenter
 
@@ -173,6 +173,10 @@ def student_growth(db: Session, profile: StudentProfile) -> GrowthOut:
         for mission_id, status in mission_statuses(db, profile.id).items()
         if status in COMPLETED_MISSION_STATUSES
     }
+    solved = {r.challenge_id for r in rounds if r.correct_attempts and r.reasoning_correct}
+    for row in db.scalars(select(GeneratedChallenge).where(GeneratedChallenge.profile_id == profile.id)):
+        if row.id in solved and row.params.get("field_mission"):
+            completed.add(row.id)
     focus = [r.concept_id for r in rounds]
     return build_growth(
         rounds,

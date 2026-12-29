@@ -1,0 +1,93 @@
+name: Deploy Azure VM
+
+on:
+  # Add `push: { branches: [main] }` after completing docs/github-actions-deployment.md.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prayoga-azure-vm
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Test backend
+        working-directory: backend
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pytest -q
+      - name: Test deployment recovery
+        run: bash scripts/tests/deploy-azure-vm.test.sh
+      - name: Verify frontend
+        working-directory: frontend
+        env:
+          BACKEND_URL: http://127.0.0.1:8000
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          node --test tests/voice-agent.test.mjs
+          npm run build
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy exact main commit
+        id: deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$(az vm run-command invoke \
+            --resource-group rg-prayoga-ai-dev-5cfc \
+            --name vm-prayoga-ai-dev-5cfc \
+            --command-id RunShellScript \
+            --scripts @scripts/deploy-azure-vm.sh \
+            --parameters "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
+            --query 'value[0].message' --output tsv)"
+          printf '%s\n' "$result"
+          if [[ "$result" == *"PRAYOGA_DEPLOY_SUCCEEDED=$GITHUB_SHA"* ]]; then
+            echo "deployed=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$result" == *"PRAYOGA_DEPLOY_SKIPPED=$GITHUB_SHA"* ]]; then
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "VM deployment did not report success." >&2
+            exit 1
+          fi
+      - name: Verify public HTTPS health
+        if: steps.deploy.outputs.deployed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://prayoga-ai-dev-5cfc.centralindia.cloudapp.azure.com
+          curl --fail --silent --show-error --max-time 20 "$base/api/v1/health" |
+            python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("status") == "ok" and d.get("sarvam") == "key_present"'
+          curl --fail --silent --show-error --max-time 20 "$base/ask" > /dev/null

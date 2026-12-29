@@ -20,6 +20,7 @@ from app.services.ai.agent_session import sign_session
 from app.services.ai.deps import get_ai_settings, get_stt
 from app.services.ai.stt import SarvamSTTService
 from app.services.sarvam_tts import SarvamTextToSpeechService, get_tts_service
+from app.services.studio.passport import complete
 from app.services.usage import AIAction, single_flight
 
 router = APIRouter(prefix="/voice", tags=["voice"])
@@ -46,7 +47,7 @@ class SynthesizeInput(BaseModel):
 
 def _speakable(db: Session, profile: StudentProfile, payload: SynthesizeInput) -> str:
     """The text for one part, only if the student is allowed to see it."""
-    challenge, _ = challenges.find(db, profile.id, payload.challenge_id)
+    challenge, row = challenges.find(db, profile.id, payload.challenge_id)
     if challenge is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Challenge not found.")
     if payload.part == "question":
@@ -55,6 +56,8 @@ def _speakable(db: Session, profile: StudentProfile, payload: SynthesizeInput) -
     if payload.part == "hint" and record and payload.level <= min(record.hints_used, len(challenge.hints)):
         return challenge.hints[payload.level - 1].get(payload.language)
     if payload.part == "explanation" and record and (record.solved_at or record.revealed_at):
+        if row and row.scene_id == challenges.OPEN and not complete(row, record):
+            raise HTTPException(409, "Explain the method or reveal the solution first.")
         return challenge.explanation.get(payload.language)
     if payload.part == "feedback" and record and record.feedback and record.feedback_language == payload.language:
         return record.feedback

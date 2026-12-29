@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Compass, Flag, Mic, ScanLine } from "lucide-react";
 import Link from "next/link";
 import { ConceptArt } from "@/components/illustrations/concept-art";
-import { ErrorState, LoadingCards } from "@/components/layout/states";
+import { RecentLessons } from "@/features/studio/recent-lessons";
 import { TalkLink } from "@/features/studio/talk-link";
 import { useI18n } from "@/hooks/use-i18n";
 import { useProfile } from "@/hooks/use-session";
@@ -15,7 +15,6 @@ import type { Challenge } from "@/types/api";
 export default function HomePage() {
   const { t } = useI18n();
   const profile = useProfile();
-  const picks = useQuery({ queryKey: ["recommendations", 3], queryFn: () => api.recommendations(3) });
   const saved = useQuery({ queryKey: ["saved"], queryFn: api.saved });
 
   const shortcuts = [
@@ -56,17 +55,7 @@ export default function HomePage() {
         ))}
       </ul>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold">{t("home.upNext")}</h2>
-        {picks.isError ? (
-          <ErrorState error={picks.error} onRetry={() => picks.refetch()} />
-        ) : !picks.data ? (
-          <LoadingCards count={1} />
-        ) : (
-          <ChallengeList items={picks.data} showReason />
-        )}
-      </section>
-
+      <RecentLessons compact />
       <section className="space-y-3">
         <h2 className="text-lg font-bold">{t("home.saved")}</h2>
         {saved.data?.length ? (
@@ -85,7 +74,7 @@ function ChallengeList({ items, showReason }: { items: Challenge[]; showReason?:
     <ul className="space-y-3">
       {items.map((item) => (
         <li key={item.id}>
-          <Link href={`/challenge/${item.id}`} className="surface flex items-center gap-4 p-3 transition-transform hover:-translate-y-0.5">
+          <Link href={item.setting ? `/missions?lesson=${item.id}` : `/challenge/${item.id}`} className="surface flex items-center gap-4 p-3 transition-transform hover:-translate-y-0.5">
             <ConceptArt concept={item.concept.id} challenge={item.id} className="h-16 w-24 shrink-0 rounded-2xl" />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-bold">{item.title}</span>

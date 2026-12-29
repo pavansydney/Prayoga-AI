@@ -85,7 +85,9 @@ class SarvamLLMService:
                     raise ValueError(f"finish_reason={choice.get('finish_reason')}")
                 result = output.model_validate(json.loads(choice["message"]["content"]))
             except (ValueError, KeyError, TypeError, IndexError, ValidationError) as error:
-                logger.warning("Sarvam LLM %s returned unusable output: %s", feature, type(error).__name__)
+                # ValidationError text can echo model content, so only our own ValueError text is logged.
+                detail = str(error)[:60] if str(error).startswith("finish_reason") else type(error).__name__
+                logger.warning("Sarvam LLM %s returned unusable output: %s", feature, detail)
                 raise AIError("invalid_response", "Sarvam returned an unusable answer.") from None
         logger.info(
             "Sarvam LLM ok feature=%s model=%s id=%s tokens=%s+%s",

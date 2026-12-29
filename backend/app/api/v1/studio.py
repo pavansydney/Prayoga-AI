@@ -1,10 +1,12 @@
 """Ask PRAYOGA: understand a request, generate challenges, evaluate answers and transfer ideas."""
 
 import hashlib
+import re
 from collections import OrderedDict
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.content.catalog import CONCEPT_BY_ID
@@ -15,6 +17,7 @@ from app.core.errors import AIError
 from app.core.security import current_profile
 from app.engines.evaluation import InvalidAnswer
 from app.engines.experiment import experiments
+from app.engines.semantics import constraints, eligible
 from app.engines.spoken_numbers import extract_numbers
 from app.models import GeneratedChallenge, StudentProfile
 from app.schemas.studio import (
@@ -33,7 +36,7 @@ from app.services import challenges, learning, presenter
 from app.services.ai.deps import get_ai_settings, get_llm
 from app.services.ai.llm import SarvamLLMService
 from app.services.ai.translation import translate_question
-from app.services.studio import generator, tutor
+from app.services.studio import generator, passport, tutor
 from app.services.studio.intent import understand
 from app.services.studio.journey import journey
 from app.services.usage import AIAction, single_flight, usage_today
@@ -112,7 +115,7 @@ async def _generate(
     view = presenter.challenge_view(challenge, language, profile.grade, generated=result.row)
     return StudioChallengeOut(
         challenge=view,
-        journey=journey(db, profile, result.row.concept_id, result.row.context_key),
+        journey=journey(db, profile, result.row.concept_id, result.row.id),
         ai_error=result.ai_error,
     )
 
@@ -132,15 +135,15 @@ async def generate_challenge(
         db.expunge(profile)
     if payload.receipt:
         amount = Decimal(str(payload.receipt.total)) * 100
-        if amount % payload.receipt.count:
+        if amount % 1 or (not payload.receipt.goal and amount % payload.receipt.count):
             raise AIError("receipt_line", "Use a line with an exact unit price in paise.", 422)
-        concept, context = "unit-rates", "shopping"
+        concept, context = None if payload.receipt.goal else "unit-rates", "shopping"
     with single_flight("generate", profile.id):
         return await _generate(
             db, profile, _ai(llm, settings), settings, payload.language or profile.language,
             DIFFICULTY.get(payload.difficulty) if payload.difficulty else None,
             request=payload.request, concept=concept, context=context, subject=payload.subject,
-            receipt=payload.receipt.model_dump() if payload.receipt else None,
+            receipt=payload.receipt.model_dump(exclude_none=True) if payload.receipt else None,
         )
 
 
@@ -149,6 +152,63 @@ def _resolve(db: Session, profile: StudentProfile, challenge_id: str) -> tuple[C
     if challenge is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Challenge not found.")
     return challenge, row
+
+
+def _lab(row):
+    if not row or not row.params.get("review_expression"):
+        return []
+    params = row.params
+    en = row.narratives["en-IN"]
+    rules = params.get("rules") or constraints(
+        row.concept_id, en["story"], en["question"], params.get("unit", ""), params["values"],
+    )
+    return experiments({**params, "rules": rules})
+
+
+@router.get("/skills/recent")
+def recent(profile: StudentProfile = Depends(current_profile), db: Session = Depends(get_db)):
+    rows = db.scalars(select(GeneratedChallenge).where(
+        GeneratedChallenge.profile_id == profile.id, GeneratedChallenge.scene_id == challenges.OPEN,
+    ).order_by(GeneratedChallenge.created_at.desc(), GeneratedChallenge.id).limit(20))
+    return [dict(id=row.id, topic=row.narratives[profile.language]["topic"],
+                 title=row.narratives[profile.language]["title"], field=bool(row.params.get("field_mission")))
+            for row in rows if eligible(row)]
+
+
+@router.get("/challenges/{challenge_id}/resume")
+def resume(challenge_id: str, profile: StudentProfile = Depends(current_profile), db: Session = Depends(get_db)):
+    challenge, row = _resolve(db, profile, challenge_id)
+    if not row or row.scene_id != challenges.OPEN:
+        raise HTTPException(404, "Unknown lesson.")
+    record = learning.latest_round(db, profile.id, row.id)
+    if record and learning.is_stale(record):
+        record = None
+    complete = passport.complete(row, record)
+    return dict(
+        challenge=presenter.challenge_view(challenge, profile.language, profile.grade, record, generated=row),
+        journey=journey(db, profile, row.concept_id, row.id),
+        ai_error=None,
+        gap=row.params.get("gap") if complete else None,
+        explain=bool(record and record.solved_at and not complete),
+        solution=challenge.explanation.get(profile.language) if complete else None,
+        experiments=_lab(row) if complete else [],
+    )
+
+
+@router.get("/skills/passport")
+def skills(profile: StudentProfile = Depends(current_profile), db: Session = Depends(get_db)):
+    return passport.passport(db, profile)
+
+
+@router.post("/challenges/{challenge_id}/roadmap", response_model=passport.Roadmap)
+async def roadmap(
+    challenge_id: str, profile: StudentProfile = Depends(current_profile), db: Session = Depends(get_db),
+    llm: SarvamLLMService = Depends(get_llm), settings: Settings = Depends(get_ai_settings),
+):
+    _, row = _resolve(db, profile, challenge_id)
+    record = learning.latest_round(db, profile.id, challenge_id)
+    with single_flight("roadmap", profile.id):
+        return await passport.roadmap(db, profile, row, record, _ai(llm, settings), _action(db, profile, settings))
 
 
 @router.post("/challenges/{challenge_id}/translate")
@@ -188,13 +248,16 @@ async def transfer(
         instruction += "The learner explained it independently. Use fresh numbers and a new application of this skill."
     else:
         instruction += "Give a simpler application with clear quantities so the learner can try without hints."
+    observations = payload.observations if payload else ""
+    if observations:
+        instruction += " Build the problem around these observed quantities, preserving their units: " + observations
     if setting:
         instruction += " The learner wants this setting: " + setting
     with single_flight("generate", profile.id):
         return await _generate(
             db, profile, _ai(llm, settings), settings, profile.language, None,
             concept=challenge.concept_id, transfer=True, current=row.context_key if row else None,
-            request=instruction,
+            request=instruction, observations=observations,
         )
 
 
@@ -282,7 +345,14 @@ async def evaluate(
                 and not evaluation.ai_error and record.reasoning_score is None):
             # A repaired method is useful learning but requires a fresh independent check.
             record.first_assisted = True
+        if _row and _row.scene_id == challenges.OPEN and evaluation.misconception:
+            # Retain a short diagnosis only, never audio or the learner's explanation.
+            gap = evaluation.misconception
+            if re.fullmatch(r"[a-zA-Z -]{3,70}", gap):
+                _row.params = {**_row.params, "gap": gap}
         if correct:
+            if _row and _row.scene_id == challenges.OPEN and evaluation.status == "verified":
+                _row.params = {**_row.params, "repaired": record.id}
             learning.record_reasoning(db, record, evaluation.status, evaluation.score, explanation)
         record.feedback, record.feedback_language = evaluation.feedback, language
         db.commit()
@@ -304,7 +374,7 @@ async def evaluate(
             answer_heard=value,
             hints=[h.get(language) for h in challenge.hints[: record.hints_used]],
             explanation=challenge.explanation.get(language) if done else None,
-            experiments=experiments(_row.params) if done and _row else [],
+            experiments=_lab(_row) if done and _row else [],
             feedback_source=evaluation.source,
             ai_error=evaluation.ai_error,
         )

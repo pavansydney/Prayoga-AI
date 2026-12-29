@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.content.blueprints import BLUEPRINT_BY_ID, SCENE_BY_ID
 from app.content.catalog import CHALLENGE_BY_ID
 from app.content.schema import LANGUAGES, Calculation, Challenge, Misconception, T, Text
+from app.engines.semantics import eligible
 from app.engines.verified_math import compute, rounded
 from app.models import GeneratedChallenge
 
@@ -134,6 +135,6 @@ def find(db: Session, profile_id: str, challenge_id: str) -> tuple[Challenge | N
     if challenge_id in CHALLENGE_BY_ID:
         return CHALLENGE_BY_ID[challenge_id], None
     row = db.get(GeneratedChallenge, challenge_id)
-    if row is None or row.profile_id != profile_id:
+    if row is None or row.profile_id != profile_id or not eligible(row):
         return None, None
     return build(row), row

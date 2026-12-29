@@ -65,6 +65,16 @@ def test_cricket_and_rounding():
     assert rounded(compute("201/200", [201, 200])) == Fraction(101, 100)
 
 
+def test_equivalent_skill_ids_share_one_record():
+    problem = Problem(concept="unit-pricing", context="shopping", academic=False,
+                      story="Six pens cost 90 rupees.", question="What does one pen cost?",
+                      unit="rupees", expression="90/6")
+    assert validate(problem.model_copy(update={"story": "6 pens cost 90 rupees."}), {}, [], None)[0] == "unit-rates"
+    kept = validate(problem.model_copy(update={"story": "6 pens cost 90 rupees."}),
+                    {"concept": "unit-rate"}, [], None)[0]
+    assert kept == "unit-rate"
+
+
 def test_repeated_scenario_is_rejected_even_with_new_numbers_and_context():
     previous = GeneratedChallenge(
         context_key="cricket",

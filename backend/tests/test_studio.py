@@ -64,9 +64,15 @@ class FakeSarvam:
 
         name = body["response_format"]["json_schema"]["name"]
         user = body["messages"][1]["content"]
-        content = {"Intent": lambda: self.intent, "Assessment": lambda: self.assessment,
+        content = {"MissionReview": lambda: dict(reason="ok", compatible=getattr(self, "compatible", True), safe=True),
+                   "Roadmap": lambda: dict(
+                       focus="Check which quantity you are sharing.",
+                       practice="Compare the cost of materials per metre.",
+                       measure_a="Pages", measure_b="Chapters",
+                       mission="Count pages and chapters in a book and report both totals."),
+                   "Intent": lambda: self.intent, "Assessment": lambda: self.assessment,
                    "Problem": lambda: self.problem(json.loads(user)),
-                   "Review": lambda: dict(valid=True, input_units=["item", "person"],
+                   "Review": lambda: dict(valid=True, input_units=self.units,
                                           expression="96 * 12" if self.disagree else self.expression),
                    "Versions": self.versions}[name]()
         return httpx.Response(200, json={
@@ -79,6 +85,13 @@ class FakeSarvam:
         skill = data.get("concept", "density")
         options = [ "cricket", "shopping", "mobile", "travel", "gardening"]
         setting = data.get("context") or next(x for x in options if x not in data.get("locked", {}).get("avoid", []))
+        self.percentage = skill.startswith("percentage")
+        self.units = ["item", "item"] if self.percentage else ["item", "person"]
+        if self.percentage:
+            self.expression = "96 / 1200 * 100"
+            return dict(concept=skill, context=setting, academic=False,
+                        story=f"In {setting}, 96 of 1200 items were used." + self.narrative_suffix,
+                        question="What percentage were used?", expression=self.expression, unit="%")
         self.expression = "96 / 12"
         return dict(concept=skill, context=setting, academic=setting == "school",
                     story=f"A group in {setting} shared 96 items among 12 people." + self.narrative_suffix,
@@ -89,6 +102,10 @@ class FakeSarvam:
             return dict(topic="Sharing", setting="School", title="AI story", story=story,
                         question=question, hint1="Think about sharing.", hint2="Divide equally.",
                         labels=["Items", "People"])
+        if self.percentage:
+            return {"en": wording("Used", "What percentage?"),
+                    "te": wording("మొత్తం 1200 వస్తువులలో 96 వాడారు.", "ఎన్ని శాతం వాడారు?"),
+                    "hi": wording("कुल 1200 वस्तुओं में से 96 इस्तेमाल की गईं।", "कितने प्रतिशत इस्तेमाल हुए?")}
         return {"en": wording("Sharing", "How many?"),
                 "te": wording("మొత్తం 96 వస్తువులు 12 మందికి సమానంగా పంచాలి", "ఒక్కొక్కరికి ఎన్ని వస్తువులు?"),
                 "hi": wording("कुल 96 वस्तुएँ 12 लोगों में बराबर बाँटनी हैं", "प्रत्येक व्यक्ति को कितनी वस्तुएँ?")}
@@ -437,6 +454,15 @@ def test_repair_wrong_method_does_not_replace_first_evidence(client, student, sa
     data = client.get("/api/v1/mastery", headers=student).json()
     pct = next(x for x in data if x["concept"]["id"] == "percentages")
     assert pct["practical_accuracy"] == pct["reasoning_quality"] == 0
+    path = "/api/v1/challenges/" + q["id"]
+    resumed = client.get(path + "/resume", headers=student).json()
+    assert resumed["solution"] and not resumed["explain"] and resumed["gap"] == "addition"
+    assert client.get("/api/v1/skills/passport", headers=student).json()[0]["baseline"]["outcome"] == "assisted"
+    index = len(sarvam.requests)
+    client.post(path + "/transfer", headers=student, json={})
+    design = json.loads(json.loads(sarvam.requests[index].content)["messages"][1]["content"])
+    assert design["prior_possible_misconception"] == "addition"
+    assert design["difficulty"] == 1
 
 
 @pytest.mark.parametrize("verified", [0, 1, 2])
@@ -455,6 +481,10 @@ def test_five_stop_transfer(client, student, sarvam, verified):
     assert rates["context_diversity"] == rates["evidence_count"] == 5
     assert (rates["transfer_score"] is not None) == (verified == 2)
     assert result["challenge"]["context_key"] == "gardening"
+    passport = client.get("/api/v1/skills/passport", headers=student).json()[0]
+    assert passport["independent"] == verified
+    assert passport["demonstrated"] == (verified == 2)
+    assert len(passport["checks"]) == 4
 
 
 def test_open_skill_and_blind_review(client, student, sarvam):
@@ -485,7 +515,7 @@ def test_localization_rejects_repeated_quantity(client, student, sarvam):
     response = client.post("/api/v1/challenges/generate", headers=student, json={"request": "Teach sharing"})
     assert response.status_code == 502
     assert response.json()["code"] == "validation_failed"
-    assert len(sarvam.requests) == 4
+    assert len(sarvam.requests) == 8  # one fresh problem, then stop to protect credits
     with SessionLocal() as db:
         assert not db.query(GeneratedChallenge).filter_by(profile_id=client.get(
             "/api/v1/profile", headers=student
@@ -561,3 +591,84 @@ def test_tutor_failure_does_not_penalize_learner(client, student, sarvam):
     assert evaluate(client, student, q["id"], explanation="distance/time")["reasoning_status"] == "verified"
     rates = client.get("/api/v1/concepts/unit-rates/journey", headers=student).json()
     assert next(s for s in rates["steps"] if s["context"] == "travel")["method"] == "independent"
+
+
+def test_resume_roadmap_privacy_and_caching(client, student, sarvam, enrollment):
+    lesson = generate(client, student, request="How do things get shared?")["challenge"]
+    path = "/api/v1/challenges/" + lesson["id"]
+    assert not client.get(path + "/resume", headers=student).json()["solution"]
+    evaluate(client, student, lesson["id"], answer="8")
+    assert client.get(path + "/resume", headers=student).json()["explain"]
+    assert client.post(path + "/roadmap", headers=student).status_code == 409
+    evaluate(client, student, lesson["id"], explanation="Divide the total by the number of people")
+    result = client.get(path + "/resume", headers=student).json()
+    assert result["solution"] and result["experiments"] and not result["explain"]
+    calls = len(sarvam.requests)
+    for _ in range(2):
+        assert client.post(path + "/roadmap", headers=student).json()["mission"].startswith("Count")
+    assert len(sarvam.requests) == calls + 2
+    other = {"Authorization": "Bearer " + client.post("/api/v1/onboarding", json=enrollment).json()["token"]}
+    assert client.get(path + "/resume", headers=other).status_code == 404
+    assert client.get("/api/v1/skills/passport", headers=other).json() == []
+    assert client.get("/api/v1/skills/recent", headers=other).json() == []
+    assert client.post(path + "/roadmap", headers=other).status_code == 404
+
+
+def test_observed_mission(client, student, sarvam):
+    first = generate(client, student, concept="unit-rates", context="school")["challenge"]
+    path = "/api/v1/challenges/" + first["id"] + "/transfer"
+    calls = len(sarvam.requests)
+    assert client.post(path, headers=student, json={"observations": "one item"}).status_code == 422
+    assert len(sarvam.requests) == calls
+    assert client.post(path, headers=student, json={"observations": "6 m and 24 sec"}).status_code == 502
+    assert client.post(path, headers=student, json={"observations": "96 items and 12 people"}).status_code == 200
+    assert any(r["field"] for r in client.get("/api/v1/skills/recent", headers=student).json())
+
+
+def test_whole_overs_normalization():
+    from app.services.studio.generator import Problem, normalize_overs, solve
+
+    p = Problem(concept="rate", context="cricket", story="96 runs in 12 overs", question="Rate?",
+                expression="96 / overs(12)", unit="runs per over", academic=False)
+    assert normalize_overs(p.expression, p) == "96 / 12"
+    p.story = "100 runs in 12.3 overs"
+    assert normalize_overs("100 / overs(12.3)", p) == "100 / overs(12.3)"
+    assert solve("100 / overs(12.3)", [100, 12.3], p) == 8
+    with pytest.raises(ValueError):
+        solve("100 / 12.3", [100, 12.3], p)
+
+
+def test_incompatible_mission_blocked(client, student, sarvam):
+    lesson = generate(client, student, request="Learn sharing")["challenge"]
+    evaluate(client, student, lesson["id"], answer="8", explanation="Divide the total by the number of people")
+    sarvam.compatible = False
+    path = "/api/v1/challenges/" + lesson["id"] + "/roadmap"
+    assert client.post(path, headers=student).status_code == 502
+    sarvam.compatible = True
+    assert client.post(path, headers=student).status_code == 200
+
+
+def test_optional_presets_and_unguided_skill(client, enrollment, sarvam):
+    enrollment["profile"]["interests"] = []
+    response = client.post("/api/v1/onboarding", json=enrollment)
+    assert response.status_code == 201
+    headers = {"Authorization": "Bearer " + response.json()["token"]}
+    assert generate(client, headers, request="Teach pottery density")["challenge"]["source"] == "ai"
+
+
+def test_receipt_goal_preserves_observed_values(client, student, sarvam):
+    q = generate(client, student, receipt={"total": 96, "count": 12, "goal": "unit cost"})["challenge"]
+    assert answer_of(q["id"]) == 8
+    data = json.loads(json.loads(sarvam.requests[0].content)["messages"][1]["content"])
+    assert "unit cost" in data["request"] and "96" in data["request"]
+    changed = {"receipt": {"total": 105, "count": 12, "goal": "unit cost"}}
+    assert client.post("/api/v1/challenges/generate", headers=student, json=changed).status_code == 502
+
+
+def test_change_mission_rejects_two_unrelated_counts(client, student, sarvam):
+    q = generate(client, student, concept="percentage-increase", context="school")["challenge"]
+    evaluate(client, student, q["id"], answer="8", explanation="I divided the total by the item count")
+    result = client.post("/api/v1/challenges/" + q["id"] + "/roadmap", headers=student)
+    assert result.status_code == 502
+    with SessionLocal() as db:
+        assert "roadmap" not in db.get(GeneratedChallenge, q["id"]).params

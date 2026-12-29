@@ -21,7 +21,7 @@ const session = { url: "wss://apps.sarvam.ai/socket?token=test", reference_id: "
 function create(sign) {
   return new ConversationAgent({
     apiKey: "",
-    config: {sign, interaction_type:"call", user_identifier_type:"custom",
+    config: {sign, agent_variables:{skill:"test skill"}, initial_bot_message:"teach it back", interaction_type:"call", user_identifier_type:"custom",
       user_identifier:"anonymous", input_sample_rate:16000, output_sample_rate:16000},
     audioInterface: {async start(){},async stop(){}, interrupt(){},async output(){}},
   });
@@ -38,6 +38,9 @@ test("signed browser call opens, mutes and stops", async () => {
     socket.dispatchEvent(new Event("open"));
     await tick();
     assert.ok(socket.messages.length);
+    const start = JSON.parse(socket.messages[0]);
+    assert.equal(start.agent_variables.skill,"test skill");
+    assert.equal(start.initial_bot_message,"teach it back");
     assert.equal(await agent.waitForConnect(1),true);
     agent.mute();
     assert.equal(agent.isMuted(),true);

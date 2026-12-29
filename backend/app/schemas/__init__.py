@@ -14,7 +14,7 @@ class ProfileInput(BaseModel):
     nickname: str = Field(min_length=1, max_length=30)
     language: Language = "en-IN"
     grade: int = Field(ge=5, le=10)
-    interests: list[Interest] = Field(min_length=1, max_length=11)
+    interests: list[Interest] = Field(max_length=11)
     goals: list[Goal] = Field(default_factory=list, max_length=4)
 
     @field_validator("nickname")
