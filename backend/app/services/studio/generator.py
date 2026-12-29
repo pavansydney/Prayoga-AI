@@ -75,6 +75,8 @@ MATH = (
     "percent signs or implicit multiplication. Use the actual given numbers, not computed intermediates. "
     "Write a percentage p as p/100, never as a decimal such as 0.2 or 0.8. "
     "Example: 500 with 20% off is 500*(100-20)/100. "
+    "A percentage answer must be multiplied by 100. A percentage increase is (new-old)/old*100 and a "
+    "decrease is (old-new)/old*100, asked plainly as the percentage increase or decrease. "
     "Only conventional conversion factors and small mathematical constants may be implicit. "
 )
 AUTHOR = (
