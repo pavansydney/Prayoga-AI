@@ -124,7 +124,7 @@ export const hi: Messages = {
   "studio.surprise": "कुछ नया",
   "studio.heard": "मैंने सुना: “{text}”",
   "studio.method.independent": "तरीका सही है",
-  "studio.method.assisted": "फिर कोशिश करें",
+  "studio.method.assisted": "मदद से",
   "studio.method.unchecked": "तरीका जाँचना बाकी है",
   "studio.review": "भेजने से पहले लिखे हुए शब्द जाँचें।",
   "studio.compare": "दूसरी भाषा में पढ़ें · Sarvam Translate",

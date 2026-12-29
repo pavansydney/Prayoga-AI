@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { ArrowRight, Bookmark, BookmarkCheck, CheckCircle2, Lightbulb, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,8 +92,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
     },
   });
 
-  const solved = challenge.status === "solved" || result?.answer_correct === true;
-  const gaveUp = !!revealed || challenge.status === "revealed";
+  const solved = challenge.status === "solved" || result?.answer_correct === true;const gaveUp = !!revealed || challenge.status === "revealed";
   const explaining = solved && !gaveUp && (result ? result.next_action === "explain_reasoning" : data.explain);
   const series = result?.experiments ?? data.experiments;
   const localized = useQuery({
@@ -102,6 +101,12 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
     enabled: (gaveUp || (solved && !explaining)) && language !== (result?.language ?? data.challenge.language),
   });
   const done = gaveUp || (solved && !explaining);
+  // Finishing removes the teach-back form, which would otherwise leave the next step off screen.
+  const justFinished = done && (!!revealed || result?.next_action === "transfer_challenge");
+  const nextStep = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (justFinished) nextStep.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [justFinished]);
   const feedback = result && result.language === language ? result : null;
   const busy = evaluate.isPending || hint.isPending || reveal.isPending || transfer.isPending;
   const error = evaluate.error ?? hint.error ?? reveal.error ?? transfer.error ?? save.error;
@@ -339,7 +344,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
 
       {done && (
         <>
-        <section className="surface space-y-3 border-2 border-orange/60 p-5 text-center">
+        <section ref={nextStep} className="surface space-y-3 border-2 border-orange/60 p-5 text-center">
           <p className="text-xl font-extrabold">
             {gaveUp ? t("next.revealed") : `🎉 ${t("next.won", { skill: challenge.concept.name })}`}
           </p>

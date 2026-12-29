@@ -2,6 +2,7 @@ from fractions import Fraction
 
 import pytest
 
+from app.engines.semantics import canonical, constraints, feasible
 from app.engines.verified_math import compute, rounded
 from app.models import GeneratedChallenge
 from app.services.studio.generator import Problem, Review, solve, validate, verify_units
@@ -73,6 +74,22 @@ def test_equivalent_skill_ids_share_one_record():
     kept = validate(problem.model_copy(update={"story": "6 pens cost 90 rupees."}),
                     {"concept": "unit-rate"}, [], None)[0]
     assert kept == "unit-rate"
+
+
+@pytest.mark.parametrize(("concept", "unit", "expected"), [
+    ("rate", "wickets per over", "unit-rates"),
+    ("wicket-taking-rate", "wickets/over", "unit-rates"),
+    ("strike-rate", "runs per 100 balls", "strike-rate"),
+    ("interest-rate", "%", "interest-rate"),
+])
+def test_rates_per_one_unit_share_the_unit_rate_skill(concept, unit, expected):
+    assert canonical(concept, unit) == expected
+
+
+def test_percentage_increase_can_exceed_a_hundred():
+    rules = constraints("percentage-increase", "A plant was 20 cm and grew to 50 cm.",
+                        "What is the percentage increase?", "%", [20.0, 50.0])
+    assert rules["kind"] == "change" and feasible(rules, [20.0, 50.0], Fraction(150))
 
 
 def test_repeated_scenario_is_rejected_even_with_new_numbers_and_context():

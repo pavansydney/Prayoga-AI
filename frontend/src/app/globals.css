@@ -201,3 +201,10 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* With an on-screen keyboard the screen is short; keep the bottom menu off the button being used. */
+@media (max-height: 560px) and (max-width: 1023px) {
+  body:has(textarea:focus, input:focus) [data-bottom-nav] {
+    display: none;
+  }
+}

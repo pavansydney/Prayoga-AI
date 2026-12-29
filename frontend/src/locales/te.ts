@@ -124,7 +124,7 @@ export const te: Messages = {
   "studio.surprise": "ఆశ్చర్యపరచండి",
   "studio.heard": "నేను విన్నది: “{text}”",
   "studio.method.independent": "పద్ధతి సరైనది",
-  "studio.method.assisted": "మళ్లీ ప్రయత్నించండి",
+  "studio.method.assisted": "సహాయంతో",
   "studio.method.unchecked": "పద్ధతి ఇంకా చూడలేదు",
   "studio.review": "పంపే ముందు వినిపించిన మాటలు సరిచూడండి.",
   "studio.compare": "మరో భాషలో చదవండి · Sarvam Translate",

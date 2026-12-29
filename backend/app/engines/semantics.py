@@ -28,11 +28,16 @@ CONCEPT_ALIASES = {
     "percent": "percentages", "percentage": "percentages",
     "unit-rate": "unit-rates", "unit-price": "unit-rates", "unit-pricing": "unit-rates",
     "price-per-item": "unit-rates", "price-per-unit": "unit-rates", "cost-per-unit": "unit-rates",
+    "rate": "unit-rates", "rates": "unit-rates",
     "ratio": "ratios", "fraction": "fractions", "average": "averages",
 }
 
 
-def canonical(concept):
+def canonical(concept, unit=""):
+    # "wicket-rate" in wickets per over is a unit rate; batting strike rate (per 100 balls) is not.
+    per_one = re.search(r"\bper\b|/", unit, re.I) and not re.search(r"%|percent|100", unit, re.I)
+    if per_one and concept.endswith("rate") and "strike" not in concept:
+        return "unit-rates"
     return CONCEPT_ALIASES.get(concept, concept)
 
 

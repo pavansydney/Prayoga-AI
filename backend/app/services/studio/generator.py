@@ -197,9 +197,9 @@ def validate(problem, locked, previous, receipt, fingerprint=None):
         raise ValueError("use concise English identifiers")
     # Keep a locked ID exactly (older records may use another alias of the same skill).
     locked_concept = locked.get("concept")
-    concept = locked_concept if locked_concept and canonical(locked_concept) == canonical(concept) else canonical(
-        concept
-    )
+    concept = locked_concept if locked_concept and canonical(locked_concept) == canonical(
+        concept, problem.unit
+    ) else canonical(concept, problem.unit)
     if any(locked.get(k) and locked[k] != v for k, v in [("concept", concept), ("context", context)]):
         raise ValueError("preserve locked identifiers")
     if locked.get("avoid") and problem.academic:

@@ -122,7 +122,7 @@ export const en = {
   "studio.surprise": "Surprise me",
   "studio.heard": "I heard: “{text}”",
   "studio.method.independent": "Method verified",
-  "studio.method.assisted": "Needs another try",
+  "studio.method.assisted": "With help",
   "studio.method.unchecked": "Method unchecked",
   "studio.review": "Review the transcript before sending.",
   "studio.compare": "Read in another language · Sarvam Translate",
