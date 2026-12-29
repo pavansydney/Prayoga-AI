@@ -36,7 +36,6 @@ export const en = {
   "next.won": "You got it: {skill}!",
   "next.revealed": "Now try it yourself",
   "next.question": "Can you use the same idea somewhere completely different?",
-  "next.go": "Take my next challenge",
   "next.setting": "Choose the new setting yourself (optional)",
   "next.more": "More ways to learn: skill passport, missions and voice tutor",
   "nav.learn": "Learn",

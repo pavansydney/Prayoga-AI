@@ -28,3 +28,7 @@ export function aiErrorKey(error: unknown): MessageKey {
   if (error.message === "network") return "common.offline";
   return KEYS[error.code ?? ""] ?? "common.error";
 }
+
+/** Generation occasionally fails verification; one automatic second try hides most of that. */
+export const retryUnverified = (failures: number, error: Error) =>
+  failures < 1 && error instanceof ApiError && error.code === "validation_failed";

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChallengeStage } from "@/features/studio/challenge-stage";
-import { aiErrorKey } from "@/features/studio/errors";
+import { aiErrorKey, retryUnverified } from "@/features/studio/errors";
 import { Companion } from "@/features/studio/visuals";
 import { VoiceInput } from "@/features/studio/voice-input";
 import { TalkLink } from "@/features/studio/talk-link";
@@ -26,6 +26,7 @@ export function AskStudio({ initial = "", autoStart = false }: { initial?: strin
 
   const request = useMutation({
     mutationFn: (wanted: string) => api.generate({ request: wanted || undefined, language }),
+    retry: retryUnverified,
     onSuccess: setCurrent,
   });
 

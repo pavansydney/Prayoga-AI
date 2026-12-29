@@ -441,7 +441,8 @@ async def generate(
                 REVIEW,
                 json.dumps(
                     {"request": data.get("request"), "constraints": locked, "problem": visible,
-                     "give_one_input_unit_per_number_in_order": values}, ensure_ascii=False
+                     "give_one_input_unit_per_number_in_order": values,
+                     "input_units_must_have_exactly_this_many_items": len(values)}, ensure_ascii=False
                 ),
                 Review,
                 temperature=0.0,
@@ -449,7 +450,9 @@ async def generate(
             )
             review.expression = normalize_overs(review.expression, problem)
             verify_units(problem, values, review)
-            if not review.valid or solve(review.expression, values, problem) != answer:
+            if not review.valid:
+                raise ValueError("reviewer judged the problem unclear or unrealistic")
+            if solve(review.expression, values, problem) != answer:
                 raise ValueError("independent solution disagreed")
             translation = {"problem": visible, "label_order": values}
             for retry in range(2):

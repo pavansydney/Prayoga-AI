@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SpeakButton } from "@/features/challenge/speak-button";
-import { aiErrorKey } from "@/features/studio/errors";
+import { aiErrorKey, retryUnverified } from "@/features/studio/errors";
 import { Mission, SkillPassport } from "./skill-passport";
 import { VoiceTutor } from "./voice-tutor";
 import { ExperimentLab } from "@/features/studio/experiment";
@@ -78,6 +78,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
   const [setting, setSetting] = useState("");
   const transfer = useMutation({
     mutationFn: (values: string) => api.transfer(id, values ? "" : setting.trim(), values),
+    retry: retryUnverified,
     onSuccess: (next) => {
       onMove(next);
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -345,7 +346,7 @@ export function ChallengeStage({ data, maxSeconds, voiceEnabled, translationEnab
           <p className="font-semibold text-muted-foreground">{t("next.question")}</p>
           <Button className="h-auto min-h-14 w-full whitespace-normal rounded-full text-base font-bold" disabled={busy || talk} onClick={() => transfer.mutate("")}>
             {transfer.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-            {t(transfer.isPending ? "studio.finding" : "next.go")}
+            {t(transfer.isPending ? "studio.finding" : "lab.transfer")}
           </Button>
           <details className="text-left text-sm">
             <summary className="cursor-pointer font-semibold text-primary">{t("next.setting")}</summary>
