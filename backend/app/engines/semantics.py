@@ -20,7 +20,9 @@ WHOLE_THEN_PART = re.compile(
     r"(?<![.\d])(\d+(?:\.\d+)?)\s+(?:\w+\s+){0,3}(?:and|\.)\s+(?:\w+\s+){0,2}(\d+(?:\.\d+)?)\s+of\s+(?:them|those|these)\b",
     re.I,
 )
-PERCENT_CHANGE = re.compile(r"percent(?:age)?\s+(?:increase|decrease|change|growth)|(?:increase|decrease) in percent", re.I)
+PERCENT_CHANGE = re.compile(
+    r"percent(?:age)?\s+(?:increase|decrease|change|growth)|(?:increase|decrease) in percent", re.I,
+)
 NUMBER_WORDS = set("""
 zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
 sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred
