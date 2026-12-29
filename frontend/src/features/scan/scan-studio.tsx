@@ -147,7 +147,7 @@ export function ScanStudio() {
                     <label className="block space-y-2">{t("path.receipt")}
                       <Input maxLength={120} minLength={2} value={goal} onChange={e => setGoal(e.target.value)} />
                     </label>
-                    <Button disabled={busy} className="w-full rounded-full">
+                    <Button type="submit" disabled={busy} className="w-full rounded-full">
                       {busy ? t("studio.creating") : t("scan.yes")}
                     </Button>
                     {create.error && <p role="alert">{t(aiErrorKey(create.error))}</p>}
@@ -164,7 +164,7 @@ export function ScanStudio() {
             }}>
               <Input required maxLength={500} value={description} onChange={e => setDescription(e.target.value)}
                 aria-label={t("studio.prompt")} placeholder={t("studio.prompt")} />
-              <Button className="w-full rounded-full" disabled={busy || description.trim().length < 2}>
+              <Button type="submit" className="w-full rounded-full" disabled={busy || description.trim().length < 2}>
                 {t(busy ? "studio.creating" : "studio.go")}
               </Button>
               {describe.error && <p role="alert">{t(aiErrorKey(describe.error))}</p>}

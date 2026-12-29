@@ -115,7 +115,7 @@ export function Mission({ id, busy, onMove }: { id: string; busy: boolean; onMov
               </label>
             )}
           </div>
-          <Button disabled={busy || !ready} className="h-auto min-h-11 w-full whitespace-normal rounded-full">
+          <Button type="submit" disabled={busy || !ready} className="h-auto min-h-11 w-full whitespace-normal rounded-full">
             {t(busy ? "studio.creating" : "path.try")}<ArrowRight aria-hidden />
           </Button>
         </form>
