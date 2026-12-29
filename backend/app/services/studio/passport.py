@@ -148,12 +148,12 @@ async def roadmap(db, profile, row, record, llm, action):
                         "the", "and", "with", "total", "number", "start", "end", "after", "before",
                         "initial", "final", "new", "old", "count", "first", "second", "your", "amount",
                     }
+                before = r"\b(before|initial|original|start|starting|earlier|old|last|previous|yesterday|first)\b"
+                after = r"\b(after|final|later|new|end|this|current|next|today|latest|second|now)\b"
                 if change and not (
                     nouns(plan.measure_a) & nouns(plan.measure_b)
-                    and re.search(r"\b(before|initial|original|start|starting|earlier|old|last|previous|yesterday|first)\b",
-                                  plan.measure_a, re.I)
-                    and re.search(r"\b(after|final|later|new|end|this|current|next|today|latest|second|now)\b",
-                                  plan.measure_b, re.I)
+                    and re.search(before, plan.measure_a, re.I)
+                    and re.search(after, plan.measure_b, re.I)
                 ):
                     raise AIError("invalid_response", "Use the same quantity before and after.", 502)
                 for label_text in (plan.measure_a, plan.measure_b):
