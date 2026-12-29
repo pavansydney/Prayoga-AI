@@ -15,6 +15,12 @@ PART_OF_WHOLE = re.compile(
     r"(?:out of\s+(?:(?:the|its|his|her|their|a total of)\s+)?|of\s+(?:the|its|his|her|their)\s+)(\d+(?:\.\d+)?)",
     re.I,
 )
+# "played 50 matches and won 15 of them": the whole comes first, the part second.
+WHOLE_THEN_PART = re.compile(
+    r"(?<![.\d])(\d+(?:\.\d+)?)\s+(?:\w+\s+){0,3}(?:and|\.)\s+(?:\w+\s+){0,2}(\d+(?:\.\d+)?)\s+of\s+(?:them|those|these)\b",
+    re.I,
+)
+PERCENT_CHANGE = re.compile(r"percent(?:age)?\s+(?:increase|decrease|change|growth)|(?:increase|decrease) in percent", re.I)
 NUMBER_WORDS = set("""
 zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
 sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred
@@ -62,11 +68,20 @@ def relation(concept, text, unit):
     return "other"
 
 
+def skill_for(concept, story, question):
+    """A share question filed as "percentage change" is the percentages skill."""
+    words = concept.replace("-", " ")
+    if PERCENT.search(words) and CHANGE.search(words) and not CHANGE.search(f"{story} {question}"):
+        return "percentages"
+    return concept
+
+
 def part_whole_pairs(text, values, limits):
     """Index pairs [part, whole] that stay true when a learner changes one input."""
-    pairs = [(values.index(a), values.index(b)) for a, b in (
-        (float(m[1]), float(m[2])) for m in PART_OF_WHOLE.finditer(text)
-    ) if a in values and b in values]
+    pairs = [(values.index(a), values.index(b)) for a, b in [
+        *((float(m[1]), float(m[2])) for m in PART_OF_WHOLE.finditer(text)),
+        *((float(m[2]), float(m[1])) for m in WHOLE_THEN_PART.finditer(text)),
+    ] if a in values and b in values]
     for item in limits:
         if len(item) == 2 and all(isinstance(i, int) and 0 <= i < len(values) for i in item):
             pairs.append((item[0], item[1]))
@@ -79,6 +94,8 @@ def constraints(concept, story, question, unit, values, reviewed="", limits=()):
     kind = relation(concept, text, unit)
     if kind == "mismatch":
         raise ValueError("a percentage lesson must ask for a percentage or use an explicit percentage")
+    if kind == "change" and not CHANGE.search(text) and ASKS_PERCENT.search(question):
+        kind = "share"  # a mislabelled "percentage change" must not remove the 100% cap
     if kind == "other":
         if ASKS_PERCENT.search(question):
             kind = "change" if reviewed == "change" else "share"

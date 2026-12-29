@@ -16,7 +16,7 @@ from app.content.schema import LANGUAGES
 from app.core.errors import AIError
 from app.engines.narrative import FORBIDDEN, NUMBER, ascii_digits, narrative_problems, numbers_in, script_share
 from app.engines.scoring import concept_mastery
-from app.engines.semantics import canonical, constraints, descriptive, feasible
+from app.engines.semantics import PERCENT_CHANGE, canonical, constraints, descriptive, feasible, skill_for
 from app.engines.verified_math import compute, rounded
 from app.models import GeneratedChallenge, StudentProfile
 from app.services import challenges, learning
@@ -201,7 +201,9 @@ def validate(problem, locked, previous, receipt, fingerprint=None):
     locked_concept = locked.get("concept")
     concept = locked_concept if locked_concept and canonical(locked_concept) == canonical(
         concept, problem.unit
-    ) else canonical(concept, problem.unit)
+    ) else skill_for(canonical(concept, problem.unit), problem.story, problem.question)
+    if concept == "percentages" and PERCENT_CHANGE.search(problem.question):
+        raise ValueError("ask for a part of a whole, not a percentage change")
     if any(locked.get(k) and locked[k] != v for k, v in [("concept", concept), ("context", context)]):
         raise ValueError("preserve locked identifiers")
     if locked.get("avoid") and problem.academic:

@@ -2,7 +2,7 @@ from fractions import Fraction
 
 import pytest
 
-from app.engines.semantics import canonical, constraints, feasible
+from app.engines.semantics import canonical, constraints, feasible, skill_for
 from app.engines.verified_math import compute, rounded
 from app.models import GeneratedChallenge
 from app.services.studio.generator import Problem, Review, solve, validate, verify_units
@@ -84,6 +84,15 @@ def test_equivalent_skill_ids_share_one_record():
 ])
 def test_rates_per_one_unit_share_the_unit_rate_skill(concept, unit, expected):
     assert canonical(concept, unit) == expected
+
+
+def test_win_percentage_mislabelled_as_change_keeps_the_cap_and_skill():
+    story, question = "A team played 50 matches and won 15 of them.", "What percentage of matches did the team win?"
+    assert skill_for("percentage-change", story, question) == "percentages"
+    rules = constraints("percentage-change", story, question, "%", [50.0, 15.0])
+    assert rules["kind"] == "share" and rules["at_most"] == [[1, 0]]
+    assert skill_for("percentage-increase", "It grew from 40 to 50.", "What is the percentage increase?") == (
+        "percentage-increase")
 
 
 def test_percentage_increase_can_exceed_a_hundred():
