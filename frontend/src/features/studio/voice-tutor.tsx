@@ -57,7 +57,7 @@ export function VoiceTutor({ lesson }: { lesson?: Record<string, string> }) {
         ...(lesson ? {
           agent_variables: lesson,
           initial_language_name: {"en-IN":"English", "te-IN":"Telugu", "hi-IN":"Hindi"}[language],
-          initial_bot_message: t("path.greeting", { skill: lesson.skill }),
+          initial_bot_message: t("path.greeting", { skill: lesson.skill, question: lesson.question }),
         } : {}),
         sign: api.voiceSession, interaction_type: "call",
         user_identifier_type: "custom", user_identifier: crypto.randomUUID(),
